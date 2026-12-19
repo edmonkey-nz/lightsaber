@@ -42,6 +42,9 @@ thumbnails; 404 if that canvas was never saved since this feature shipped.
     {"type":"project_set_show_fps", "value":true}
     {"type":"project_set_fps", "value":60}
     {"type":"set_test_pattern", "index":0, "value":true}
+    {"type":"set_checker", "value":true}   # every content shape as a warped checkerboard; not persisted
+    {"type":"time_keep", "ids":["…"]}      # freeze shapes' last poses (ids omitted = every armed shape); not persisted
+    {"type":"time_keep_clear", "ids":["…"]}  # drop them (ids omitted = all)
         # Calibration aid, NOT persisted (engine-runtime only — see
         # composite.py's set_test_pattern): shows a keystone-aware alignment
         # grid on that output window instead of the live composite.
@@ -152,6 +155,24 @@ def make_app(engine, media_dir: str) -> web.Application:
         except OSError:
             text = "# Lightsaber\n\nhttps://github.com/edmonkey-nz/lightsaber\n"
         return web.json_response({"markdown": text, "version": __version__})
+
+    async def api_status(request):
+        """What the desktop launcher (launcher.py) shows, polled once a second.
+
+        Also how it tells THIS app from another one on the same port: a
+        promptwaver on 8080 answers HTTP too, so "the port answers" is not
+        proof. Deliberately not engine.state(), which carries the whole canvas
+        document and the project library — a waste at 1Hz.
+        """
+        from .. import __version__
+        cp = engine.composite.current_project
+        return web.json_response({
+            "app": "lightsaber", "version": __version__,
+            "project": cp.name if cp else None,
+            "active": bool(engine.composite.active),
+            "frozen": bool(engine.composite.frozen),
+            "windows": list(engine.client_stats.values()),
+        })
 
     async def output_page(request):
         # A bare, chrome-less fullscreen canvas — meant to be opened as its
@@ -449,6 +470,7 @@ def make_app(engine, media_dir: str) -> web.Application:
     app.router.add_get("/", index)
     app.router.add_get("/output", output_page)
     app.router.add_get("/about", about_info)
+    app.router.add_get("/api/status", api_status)
     # Registered before add_static("/static/"), so this route wins.
     app.router.add_get("/static/visuals.js", visuals_js)
     app.router.add_get("/visuals/presets", visuals_presets)
@@ -671,6 +693,14 @@ async def _handle(engine, m: dict):
         engine.composite.set_project_fps(m.get("value", 20))
     elif t == "set_test_pattern":
         engine.composite.set_test_pattern(m["index"], bool(m.get("value")))
+    elif t == "set_checker":
+        engine.composite.set_checker(bool(m.get("value")))
+    elif t == "time_keep":
+        ids = m.get("ids")
+        engine.composite.time_keep(set(ids) if isinstance(ids, list) else None)
+    elif t == "time_keep_clear":
+        ids = m.get("ids")
+        engine.composite.time_keep_clear(set(ids) if isinstance(ids, list) else None)
     elif t == "poly_add":
         engine.composite.add_polygon()
     elif t == "poly_delete":
@@ -687,7 +717,8 @@ async def _handle(engine, m: dict):
     elif t == "set_tempo":
         engine.composite.set_tempo(m.get("value", 120))
     elif t == "set_audio_bands":
-        engine.composite.set_audio_bands(m.get("low", 0), m.get("mid", 0), m.get("high", 0))
+        engine.composite.set_audio_bands(m.get("low", 0), m.get("mid", 0), m.get("high", 0),
+                                         m.get("beat"))
     elif t == "effector_source_add":
         engine.composite.effector_source_add()
     elif t == "effector_source_remove":

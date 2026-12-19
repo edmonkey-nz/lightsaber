@@ -268,6 +268,69 @@ function applyHomography(H, gx, gy){
   const W = H.g*u + H.h*v + 1;
   return W ? [(H.a*u+H.b*v+H.c)/W, (H.d*u+H.e*v+H.f)/W] : [H.a*u+H.b*v+H.c, H.d*u+H.e*v+H.f];
 }
+// Grid warp (projection mapping) — PolygonSpec.warp_grid: {cols, rows,
+// offsets: [[du, dv], ...]}, row-major from the top-left, OFFSETS in the
+// shape's own unit square (u right, v down — clip_points' space). The
+// content's point (u, v) lands at the corner-pin homography of
+// (u, v) + D(u, v), where D interpolates the offsets with a Catmull-Rom
+// surface: smooth through every control point, so a pulled point reads as a
+// curve rather than a fold. The four corner nodes stay at zero — the corner
+// pins are those. Duplicated in index.html and output.html; keep identical.
+let _curGrid = null;      // the grid of the shape being drawn; set per shape
+function activeGrid(g){
+  return (g && g.cols >= 2 && g.rows >= 2 && Array.isArray(g.offsets)
+          && g.offsets.length === g.cols * g.rows && g.offsets.some(o => o[0] || o[1])) ? g : null;
+}
+function _crWeights(t){
+  const t2 = t * t, t3 = t2 * t;
+  return [(-t3 + 2 * t2 - t) / 2, (3 * t3 - 5 * t2 + 2) / 2, (-3 * t3 + 4 * t2 + t) / 2, (t3 - t2) / 2];
+}
+function warpOffset(g, u, v){
+  const fx = Math.max(0, Math.min(1, u)) * (g.cols - 1), fy = Math.max(0, Math.min(1, v)) * (g.rows - 1);
+  const ix = Math.min(g.cols - 2, Math.floor(fx)), iy = Math.min(g.rows - 2, Math.floor(fy));
+  const wx = _crWeights(fx - ix), wy = _crWeights(fy - iy);
+  let du = 0, dv = 0;
+  for (let j = 0; j < 4; j++){
+    const yy = Math.max(0, Math.min(g.rows - 1, iy - 1 + j));
+    for (let i = 0; i < 4; i++){
+      const xx = Math.max(0, Math.min(g.cols - 1, ix - 1 + i));
+      const o = g.offsets[yy * g.cols + xx], w = wx[i] * wy[j];
+      du += o[0] * w; dv += o[1] * w;
+    }
+  }
+  return [du, dv];
+}
+// [-1,1] shape coords (+y up) -> warped [-1,1] canvas coords. With no grid
+// this is exactly applyHomography, so unwarped shapes are untouched.
+function warpedPoint(H, g, gx, gy){
+  if (!g) return applyHomography(H, gx, gy);
+  const u = (gx + 1) / 2, v = (1 - gy) / 2;
+  const [du, dv] = warpOffset(g, u, v);
+  return applyHomography(H, (u + du) * 2 - 1, 1 - (v + dv) * 2);
+}
+// The warped outline, sampled along its edges — a bounding hull for culling,
+// since a pulled edge point can push content past the corner pins.
+function warpHull(H, g, perEdge = 8){
+  const pts = [];
+  for (let k = 0; k < perEdge; k++){
+    const t = k / perEdge;
+    pts.push(warpedPoint(H, g, t * 2 - 1, 1), warpedPoint(H, g, 1, 1 - t * 2),
+             warpedPoint(H, g, 1 - t * 2, -1), warpedPoint(H, g, -1, t * 2 - 1));
+  }
+  return pts;
+}
+// A grid of a new size, sampled from the old one, so changing 3x3 -> 5x5
+// keeps the bend you've already made instead of throwing it away.
+function resampleGrid(old, cols, rows){
+  const offsets = [];
+  for (let j = 0; j < rows; j++){
+    for (let i = 0; i < cols; i++){
+      const corner = (i === 0 || i === cols - 1) && (j === 0 || j === rows - 1);
+      offsets.push(corner || !old ? [0, 0] : warpOffset(old, i / (cols - 1), j / (rows - 1)));
+    }
+  }
+  return {cols, rows, offsets};
+}
 
 function polygonBBoxPx(corners, mapWin){
   const pts = corners.map(c => mapWin(c[0], c[1]));
@@ -342,7 +405,7 @@ function clipToQuadPath(ctx, corners, mapWin){
 // `uniform` (44) keeps a preset's own proportions instead of stretching it
 // to the quad's bounding box — the smaller half-axis is used for both, so a
 // circle really is round on a 2:1 shape rather than an ellipse.
-function clipShapePath(ctx, shape, cx, cy, rx, ry, uniform){
+function clipShapePath(ctx, shape, cx, cy, rx, ry, uniform, sides = 6){
   if (uniform){ const r = Math.min(rx, ry); rx = r; ry = r; }
   ctx.beginPath();
   if (shape === "circle") {
@@ -351,6 +414,18 @@ function clipShapePath(ctx, shape, cx, cy, rx, ry, uniform){
     ctx.rect(cx-rx, cy-ry, rx*2, ry*2);
   } else if (shape === "triangle") {
     ctx.moveTo(cx, cy-ry); ctx.lineTo(cx+rx, cy+ry); ctx.lineTo(cx-rx, cy+ry); ctx.closePath();
+  } else if (shape === "ngon") {
+    // A regular N-gon (3-12 sides) with a flat bottom edge — vertex k at
+    // 90deg + (k + 0.5) * 360/n, y down — so 3 is a triangle point-up, 4 an
+    // upright square, 6 a flat-topped hexagon. Inscribed in the same ellipse
+    // as the circle preset, so Circle and N-gon line up as you switch.
+    const n = Math.max(3, Math.min(12, sides | 0));
+    for (let k = 0; k < n; k++){
+      const a = Math.PI / 2 + (k + 0.5) * (2 * Math.PI / n);
+      const x = cx + rx * Math.cos(a), y = cy + ry * Math.sin(a);
+      k === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.closePath();
   } else if (shape === "hexagon") {
     for (let i=0;i<6;i++){
       const a = -Math.PI/2 + i*Math.PI/3;
@@ -366,7 +441,7 @@ function clipShapePath(ctx, shape, cx, cy, rx, ry, uniform){
 // the silhouette warps with the corner pins instead of sitting still in
 // screen space. Mirrors index.html's block of the same name — see there,
 // and PolygonSpec.clip_points, for the full rationale.
-const CLIP_PRESETS = ["circle", "hexagon", "triangle", "square"];
+const CLIP_PRESETS = ["circle", "ngon", "hexagon", "triangle", "square"];
 const DEFAULT_CLIP_POINTS = [[0,0],[1,0],[1,1],[0,1]];
 function polyClipPoints(layer){
   const pts = layer.clip_points;
@@ -377,8 +452,9 @@ function hasCustomMask(layer){
 }
 function customMaskPath(ctx, layer, H, mapWin){
   ctx.beginPath();
+  const grid = activeGrid(layer.warp_grid);       // the outline bends with the content
   polyClipPoints(layer).forEach((p, i) => {
-    const [nx, ny] = applyHomography(H, p[0]*2-1, 1-p[1]*2);
+    const [nx, ny] = warpedPoint(H, grid, p[0]*2-1, 1-p[1]*2);
     const [X, Y] = mapWin(nx, ny);
     i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y);
   });
@@ -735,6 +811,334 @@ function applyKaleidoscope(buf, segments, pts, bx, by, bw, bh){
   }
   g.restore();
 }
+// Time effects — stutter, echo, trails (see canvases.py's time_*). The one
+// STATEFUL stage of the draw path: each window keeps a short history of a
+// shape's FINISHED pixels (after key, FX, kaleidoscope and feather) and
+// composites the past back in, so a keyed dancer echoes as a keyed dancer,
+// transparency intact. Identical in index.html and output.html; only the
+// caller's coordinate signature differs.
+//
+// History is kept in DEVICE pixels, cropped to the shape's bbox, so it costs
+// one drawImage per echo — no re-warp, no mesh, which also keeps per-echo
+// alpha away from the warp mesh's double-compositing skirts. The catch is
+// that history is only valid while device space stays put: a resize, an
+// editor zoom/pan or an output viewport change resets it (timeFrameBegin).
+//
+// Stutter and echo run off the WALL clock (Date.now), not a per-window one,
+// so every window on this machine holds and snapshots on the same instants
+// and a shape spanning two outputs stutters in step. Trails are continuous,
+// so they run off each window's own frame time and are frame-rate
+// independent, but each window accumulates its own.
+//
+// Cost per shape: stutter is one bbox copy per hold; echo one bbox copy per
+// gap plus one drawImage per echo per frame; trails one filtered draw of
+// the trail's region every few frames plus one draw per frame; a keep one
+// merge when it lands, then one drawImage per frame. Memory is a retained
+// bbox canvas per echo or keep pose, one per kept picture, plus two
+// full-frame canvases for a trail, PER WINDOW — which is why canvases.py
+// caps echoes, poses and the keep stack.
+const TIME_BLEND_OP = {behind: "source-over", over: "source-over", lighten: "lighten", add: "lighter"};
+const _timeState = new Map();             // shape id -> its history
+const _timeSeen = new Set();              // ids drawn this frame; the rest are dropped
+let _timeSig = null;
+const getTimeCanvas = makeBufferGetter();
+function timeNum(v, lo, hi, d){ v = +v; return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; }
+function timeParams(l){
+  if (!l || l.source_type === "knockout") return null;
+  const stutter = timeNum(l.time_stutter, 0, 2000, 0);
+  const echoes = timeNum(l.time_echoes, 0, 12, 0) | 0;
+  const trail = timeNum(l.time_trail, 0, 10, 0);
+  const poses = timeNum(l.time_keep_poses, 0, 24, 0) | 0;
+  const keeps = Array.isArray(l.time_keeps) ? l.time_keeps.filter(Number.isFinite) : [];
+  if (stutter < 1 && !echoes && trail <= 0 && !poses && !keeps.length) return null;
+  return {
+    stutter: stutter >= 1 ? stutter : 0,
+    jitter: timeNum(l.time_stutter_jitter, 0, 1, 0),
+    echoes, gap: timeNum(l.time_echo_gap, 20, 2000, 150),
+    decay: timeNum(l.time_echo_decay, 0, 1, 0.65),
+    trail, blend: TIME_BLEND_OP[l.time_blend] ? l.time_blend : "lighten",
+    poses, keeps,
+    keepHold: timeNum(l.time_keep_hold, 0.5, 30, 4), keepFade: timeNum(l.time_keep_fade, 0, 10, 1),
+  };
+}
+function timeFxActive(l){ return !!timeParams(l); }
+// Call once per paint, before any shape. `sig` names the device-space mapping
+// (size, zoom/pan, viewport): when it changes, every stored position is wrong.
+function timeFrameBegin(sig){
+  if (sig !== _timeSig){ _timeState.clear(); _timeSig = sig; }
+  _timeSeen.clear();
+}
+// And once after the last shape: a shape that wasn't drawn (deleted, time
+// effects turned off, stopped, culled) releases its canvases now rather than
+// holding up to ~100MB of history for nothing.
+function timeFrameEnd(){
+  for (const id of [..._timeState.keys()]) if (!_timeSeen.has(id)) _timeState.delete(id);
+}
+// Deterministic per-shape random in [0,1), so a jittered stutter makes the
+// same choices in every window.
+function timeHash(id, k){
+  let h = (2166136261 ^ (k | 0)) >>> 0;
+  const s = String(id);
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  h = Math.imul(h ^ (h >>> 15), 2246822507);
+  h ^= h >>> 13;
+  return (h >>> 0) / 4294967296;
+}
+// Which hold the wall clock is in. Period P splits time into segments; with
+// jitter j, segment k refreshes at k*P + j*P*hash(k) rather than at k*P, so
+// consecutive holds run anywhere from P(1-j) to P(1+j) — staggered, yet
+// still one refresh per period on average.
+function stutterEpoch(id, t, P, j){
+  const k = Math.floor(t / P);
+  if (j <= 0) return k;
+  return (t - k * P) >= j * P * timeHash(id, k) ? k : k - 1;
+}
+// A piece of picture: canvas `c`, source rect at (sx,sy), landing at (x,y).
+function timePiece(c, sx, sy, x, y, w, h){ return {c, sx, sy, x, y, w, h}; }
+function timeDrawPiece(g, p){ g.drawImage(p.c, p.sx, p.sy, p.w, p.h, p.x, p.y, p.w, p.h); }
+// Copies a piece into a retained canvas, reusing `slot`'s canvas if given.
+function timeSnap(slot, p){
+  const s = slot || {};
+  if (!s.c){ s.c = document.createElement("canvas"); s.c.ctx = s.c.getContext("2d"); }
+  if (s.c.width !== p.w || s.c.height !== p.h){ s.c.width = p.w; s.c.height = p.h; }
+  const g = s.c.ctx;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalAlpha = 1; g.filter = "none";
+  g.globalCompositeOperation = "copy";
+  g.drawImage(p.c, p.sx, p.sy, p.w, p.h, 0, 0, p.w, p.h);
+  s.sx = 0; s.sy = 0; s.x = p.x; s.y = p.y; s.w = p.w; s.h = p.h;
+  return s;
+}
+function timeUnion(boxes, W, H){
+  let x0 = W, y0 = H, x1 = 0, y1 = 0;
+  boxes.forEach(b => {
+    x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y);
+    x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h);
+  });
+  x0 = Math.max(0, x0); y0 = Math.max(0, y0);
+  x1 = Math.min(W, x1); y1 = Math.min(H, y1);
+  return {x: x0, y: y0, w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0)};
+}
+// The trail fade. Fading by multiplying alpha (destination-out, or a plain
+// feFuncA slope) never finishes on an 8-bit canvas: once round(a*keep) == a
+// — every alpha below 0.5/(1-keep) levels — the pixel is stuck for good,
+// and a projector in a dark room shows those ghosts. So the fade is a lookup
+// table, min(a*keep, a - 0.6/255): multiplicative where rounding can resolve
+// it, a guaranteed one-level step where it can't. Chromium runs
+// feComponentTransfer as a 256-entry LUT, so the table is sampled at exactly
+// the 256 levels, or interpolation between coarser samples would bring the
+// stuck values back.
+//
+// It is also applied in fixed steps of TIME_FADE_STEP rather than every
+// frame: a long trail's per-frame keep is ~0.995, and with that the
+// guaranteed one-level step would take over below ~half alpha and cut the
+// trail short. Stepping 4% at a time keeps the tail; at 60fps a 1s trail
+// steps every frame and a 10s trail every ~6th, with no visible stepping.
+const TIME_FADE_STEP = 0.96;
+let _timeFadeEl = null, _timeFadeN = -1;
+const _timeFadeTables = new Map();
+function timeFadeFilter(n){
+  if (!_timeFadeEl){
+    const host = document.createElement("div");
+    host.style.cssText = "position:absolute;width:0;height:0;overflow:hidden";
+    host.innerHTML = `<svg width="0" height="0" aria-hidden="true"><defs>
+      <filter id="ls-time-fade" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">
+        <feComponentTransfer><feFuncA id="ls-time-fade-a" type="table"/></feComponentTransfer>
+      </filter></defs></svg>`;
+    document.body.appendChild(host);
+    _timeFadeEl = host.querySelector("#ls-time-fade-a");
+  }
+  if (n !== _timeFadeN){
+    let t = _timeFadeTables.get(n);
+    if (!t){
+      const keep = Math.pow(TIME_FADE_STEP, n), vals = [];
+      for (let i = 0; i < 256; i++){
+        const a = i / 255;
+        vals.push(Math.max(0, Math.min(a * keep, a - 0.6 / 255)).toFixed(5));
+      }
+      t = vals.join(" ");
+      _timeFadeTables.set(n, t);
+    }
+    // tableValues, NOT values (see configureFxFilter).
+    _timeFadeEl.setAttribute("tableValues", t);
+    _timeFadeN = n;
+  }
+  return "url(#ls-time-fade)";
+}
+// One keep: the last `poses` snapshots taken in or before the press's gap
+// period, merged into a single picture, newest at full opacity and the
+// oldest at the echo fade, linearly between. Linear rather than the live
+// echoes' decay^k: at decay^k a fan of 15 would be invisible past the fifth
+// pose, and a kept fan is meant to be seen whole. Poses merge with lighten
+// for add too — the parts that don't move overlap in every pose, and adding
+// 15 of them burns straight to white. Null when this window has no history
+// from before the press (it opened after, or its view was reset).
+function timeMergeKeep(ring, p, t, W, H){
+  const last = Math.floor(t / p.gap);
+  const poses = ring.filter(s => s.ep <= last).slice(0, p.poses);
+  if (!poses.length) return null;
+  const r = timeUnion(poses, W, H);
+  if (r.w <= 0 || r.h <= 0) return null;
+  const c = document.createElement("canvas");
+  c.width = r.w; c.height = r.h;
+  const g = c.getContext("2d");
+  g.globalCompositeOperation = (p.blend === "lighten" || p.blend === "add") ? "lighten" : "source-over";
+  const n = poses.length;
+  for (let i = n - 1; i >= 0; i--){            // oldest first, newest on top
+    const s = poses[i];
+    g.globalAlpha = n > 1 ? 1 - (1 - p.decay) * i / (n - 1) : 1;
+    g.drawImage(s.c, 0, 0, s.w, s.h, s.x - r.x, s.y - r.y, s.w, s.h);
+  }
+  return timePiece(c, 0, 0, r.x, r.y, r.w, r.h);
+}
+// Draws the shape's finished side buffer onto `dst`, through its time
+// effects. Replaces the caller's blit: the caller unwinds the buffer's clip
+// (openBuffer's save) first, because echoes and trails reach outside the
+// shape's CURRENT bbox — that is the point of them.
+function applyTimeFx(dst, buf, l, bx, by, bw, bh){
+  const p = timeParams(l);
+  const W = buf.width, H = buf.height;
+  _timeSeen.add(l.id);
+  let st = _timeState.get(l.id);
+  if (!st){
+    st = {held: null, heldEp: null, ring: [], echoEp: null,
+          trail: null, spare: null, boxes: [], lastT: 0, fadeAcc: 0};
+    _timeState.set(l.id, st);
+  }
+  const wall = Date.now(), now = performance.now();
+  // 1. Stutter: freeze the picture between refreshes. Holds the shape's
+  // position too, since the history is device pixels — an effector-driven
+  // shape steps rather than glides, which is what a stutter should do.
+  let cur = timePiece(buf, bx, by, bx, by, bw, bh);
+  if (p.stutter > 0){
+    const ep = stutterEpoch(l.id, wall, p.stutter, p.jitter);
+    if (!st.held || ep !== st.heldEp){ st.held = timeSnap(st.held, cur); st.heldEp = ep; }
+    cur = st.held;
+  } else st.held = null;
+  // 2. Echo: one snapshot per gap, newest first; the oldest canvas is
+  // recycled for the next one. Snapshots of the stuttered picture, so a
+  // stutter plus echoes reads as a strobe. The same history feeds keeps, so
+  // it runs as deep as whichever wants more — plus two spare, so a window
+  // that hears about a keep up to two gaps late still has every pose taken
+  // before the press. Each snapshot is tagged with its gap period (`ep`),
+  // which is what makes the poses a keep picks the same in every window.
+  const depth = Math.max(p.echoes, p.poses ? p.poses + 2 : 0);
+  if (depth > 0){
+    const ep = Math.floor(wall / p.gap);
+    if (ep !== st.echoEp){
+      st.echoEp = ep;
+      const slot = st.ring.length >= depth ? st.ring.pop() : null;
+      const snap = timeSnap(slot, cur);
+      snap.ep = ep;
+      st.ring.unshift(snap);
+    }
+    if (st.ring.length > depth) st.ring.length = depth;
+  } else st.ring.length = 0;
+  const live = st.ring.slice(0, p.echoes);
+  // 2b. Keeps: each press (a wall-clock stamp from the server, see
+  // composite.py's time_keep) is merged ONCE, into one picture, the first
+  // time this window sees it — so a fan of 24 poses costs one drawImage a
+  // frame, and stacked keeps cost one each. Merged pictures are dropped as
+  // soon as the server stops listing their stamp (expired or cleared).
+  if (!st.kept) st.kept = new Map();
+  for (const t of [...st.kept.keys()]) if (!p.keeps.includes(t)) st.kept.delete(t);
+  const kept = [];
+  [...p.keeps].sort((a, b) => a - b).forEach(t => {
+    if (!st.kept.has(t)) st.kept.set(t, timeMergeKeep(st.ring, p, t, W, H));
+    const k = st.kept.get(t);
+    if (!k) return;
+    // The envelope is plain draw opacity, so a fading keep can't leave the
+    // 8-bit ghosts a destructive fade would (see timeFadeFilter).
+    const age = wall - t, holdMs = p.keepHold >= 30 ? Infinity : p.keepHold * 1000;
+    const a = age <= holdMs ? 1 : p.keepFade > 0 ? 1 - (age - holdMs) / (p.keepFade * 1000) : 0;
+    if (a > 0.004) kept.push({piece: k, alpha: Math.min(1, a)});
+  });
+  // 3. Trails: a persistent full-frame buffer per shape, faded and drawn
+  // into. For lighten/add it keeps the brightest of past and present (peak
+  // hold) — over opaque footage a plain "over" would simply overwrite itself
+  // and show nothing. Work is clipped to where the trail can still have
+  // anything: the union of the shape's bboxes over its fade time.
+  let base = cur;
+  if (p.trail > 0){
+    if (!st.trail || st.trail.width !== W || st.trail.height !== H){
+      const mk = () => { const c = document.createElement("canvas"); c.width = W; c.height = H; c.ctx = c.getContext("2d"); return c; };
+      st.trail = mk(); st.spare = mk(); st.boxes = []; st.lastT = now; st.fadeAcc = 0;
+    }
+    const dt = Math.min(250, Math.max(0, now - st.lastT));
+    st.lastT = now;
+    // Time per fade step: TIME_FADE_STEP^steps reaches 5% at `trail` s.
+    const stepMs = (p.trail * 1000) * Math.log(TIME_FADE_STEP) / Math.log(0.05);
+    st.fadeAcc += dt;
+    const steps = Math.min(40, Math.floor(st.fadeAcc / stepMs));
+    st.fadeAcc -= steps * stepMs;
+    if (steps >= 40) st.fadeAcc = 0;
+    const life = p.trail * 1500 + 250;   // 5% at 1x, gone well before 1.5x
+    st.boxes = st.boxes.filter(b => now - b.t < life);
+    st.boxes.push({x: cur.x, y: cur.y, w: cur.w, h: cur.h, t: now});
+    const r = timeUnion(st.boxes, W, H);
+    const op = (p.blend === "lighten" || p.blend === "add") ? "lighten" : "source-over";
+    if (steps > 0){
+      // Ping-pong: fade the old trail INTO the spare, then swap. A full
+      // clear first, because the spare still holds whatever was outside the
+      // region two frames ago, and that would reappear if the region grew
+      // back over it.
+      const a = st.trail, b = st.spare, g = b.ctx;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; g.filter = "none";
+      g.clearRect(0, 0, W, H);
+      g.save();
+      // Bounding the clip is what bounds the filter's own layer (see openBuffer).
+      g.beginPath(); g.rect(r.x, r.y, r.w, r.h); g.clip();
+      g.filter = timeFadeFilter(steps);
+      g.drawImage(a, 0, 0);
+      g.restore();
+      st.trail = b; st.spare = a;
+    }
+    const g = st.trail.ctx;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1; g.filter = "none";
+    g.globalCompositeOperation = op;
+    timeDrawPiece(g, cur);
+    g.globalCompositeOperation = "source-over";
+    base = timePiece(st.trail, r.x, r.y, r.x, r.y, r.w, r.h);
+  } else if (st.trail){ st.trail = st.spare = null; st.boxes = []; }
+  dst.save();
+  dst.setTransform(1, 0, 0, 1, 0, 0);
+  dst.globalCompositeOperation = "source-over";
+  dst.globalAlpha = 1; dst.filter = "none";
+  if (!live.length && !kept.length){
+    // Stutter and/or trail only: nothing to blend, straight onto the surface.
+    timeDrawPiece(dst, base);
+    dst.restore();
+    return;
+  }
+  // Echoes need their own buffer: lighten/add must combine the shape with
+  // ITS OWN past, not with whatever other shapes lie underneath.
+  const r = timeUnion([base, ...live, ...kept.map(k => k.piece)], W, H);
+  if (r.w <= 0 || r.h <= 0){ dst.restore(); return; }
+  const T = getTimeCanvas(W, H), g = T.ctx;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalAlpha = 1; g.filter = "none"; g.globalCompositeOperation = "source-over";
+  g.clearRect(r.x, r.y, r.w, r.h);
+  // The past, under-to-over: kept fans (oldest press first), then the live
+  // echoes, oldest first so newer ones land on top.
+  const drawPast = op => {
+    g.globalCompositeOperation = op;
+    kept.forEach(k => { g.globalAlpha = k.alpha; timeDrawPiece(g, k.piece); });
+    for (let k = live.length; k >= 1; k--){
+      const a = Math.pow(p.decay, k);
+      if (a < 0.004) continue;
+      g.globalAlpha = a;
+      timeDrawPiece(g, live[k - 1]);
+    }
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = "source-over";
+  };
+  if (p.blend === "behind"){ drawPast("source-over"); timeDrawPiece(g, base); }
+  else { timeDrawPiece(g, base); drawPast(TIME_BLEND_OP[p.blend]); }
+  dst.drawImage(T, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
+  dst.restore();
+}
 function fxPixelDevicePx(l){
   const v = fxNum(l.fx_pixelate, 64);
   return v >= 1 ? v * _featherScale : 0;
@@ -759,7 +1163,7 @@ function polyClipPath(ctx, layer, corners, mapWin){
   if (hasCustomMask(layer)){ customMaskPath(ctx, layer, homography(corners), mapWin); return; }
   const {cx, cy, rx, ry} = polygonBBoxPx(corners, mapWin);
   const s = layer.clip_scale ?? 1;
-  clipShapePath(ctx, layer.clip_shape, cx, cy, rx*s, ry*s, !!layer.clip_uniform);
+  clipShapePath(ctx, layer.clip_shape, cx, cy, rx*s, ry*s, !!layer.clip_uniform, layer.clip_sides);
 }
 
 // Mirror-point fold — identical maths to index.html's foldFraction
@@ -1251,7 +1655,8 @@ function drawMediaWarped(ctx, mapWin, H, corners, img, iw, ih, opacity, fitMode,
   ctx.globalAlpha = opacity;
   const srcX = gx => foldFraction((mirrorX ? -gx : gx)*0.5+0.5, mxPoint)*iw;
   const srcY = gy => foldFraction(0.5-(mirrorY ? -gy : gy)*0.5, myPoint)*ih;
-  if (isParallelogram(corners)){
+  // A grid warp is never one affine, so it always takes the mesh.
+  if (!_curGrid && isParallelogram(corners)){
     const uv = [[-1,1],[1,1],[-1,-1]];
     const s = uv.map(([gx,gy]) => [srcX(gx), srcY(gy)]);
     const d = uv.map(([gx,gy]) => {
@@ -1271,7 +1676,10 @@ function drawMediaWarped(ctx, mapWin, H, corners, img, iw, ih, opacity, fitMode,
     ctx.restore();
     return;
   }
-  const N = MEDIA_WARP_GRID;
+  // 12x12 under a grid warp: a curved bend needs more facets than a
+  // homography, which 6x6 approximates well. (Costs 4x the draw calls, for
+  // grid-warped shapes only.)
+  const N = _curGrid ? 12 : MEDIA_WARP_GRID;
   const dst = [], src = [];
   for (let j=0;j<=N;j++){
     const drow = [], srow = [];
@@ -1279,7 +1687,7 @@ function drawMediaWarped(ctx, mapWin, H, corners, img, iw, ih, opacity, fitMode,
       const gx = (i/N)*2-1, gy = 1-(j/N)*2;
       srow.push([srcX(gx), srcY(gy)]);
       const [fgx,fgy] = fitPoint(gx, gy, fitMode, ca, qa);
-      const [wx,wy] = applyHomography(H, fgx, fgy);
+      const [wx,wy] = warpedPoint(H, _curGrid, fgx, fgy);
       drow.push(mapWin(wx, wy));
     }
     dst.push(drow); src.push(srow);
@@ -1365,12 +1773,30 @@ function drawLayerMedia(ctx, layer, mapWin, opacity){
 // control-panel editor has (separate browser contexts/tabs — getUserMedia
 // doesn't share a stream across tabs even on the same machine).
 const _webcamStreams = new Map();
+// A failed open is retried, not cached forever: the first attempt often
+// fails for reasons that clear up by themselves — a permission prompt not
+// yet answered (or answered in another window), a camera another app was
+// holding, one plugged in after load — and a dead entry left the shape blank
+// until a reload. Same for a camera that drops out mid-show (its track ends).
+const WEBCAM_RETRY_MS = 3000;
 function getWebcamStream(deviceId){
   const key = deviceId || "__default__";
   let s = _webcamStreams.get(key);
-  if (s) return s;
-  s = {video: null, ready: false, frameCanvas: null, frameCtx: null};
+  if (s && !(s.failedAt && performance.now() - s.failedAt > WEBCAM_RETRY_MS)) return s;
+  const firstTry = !s;
+  s = {video: null, ready: false, frameCanvas: null, frameCtx: null, failedAt: 0};
   _webcamStreams.set(key, s);
+  // This window never raises the permission prompt itself — the editor does
+  // (on load, for any canvas with a webcam shape). A prompt here would sit
+  // unseen on the projector, and Chrome queues every later camera request
+  // from this window behind it, so even granting the permission elsewhere
+  // left it hung until a reload. Wait for "granted" instead; the permission
+  // change below reopens it. (Unknown state — no Permissions API — asks.)
+  if (_camPermission === "prompt" || _camPermission === "denied"){
+    s.failedAt = Infinity;
+    if (firstTry) console.warn(`[lightsaber] webcam ${key}: waiting for camera access — allow it in the editor`);
+    return s;
+  }
   // `ideal`, not `exact`: Chrome hands out a different deviceId for the same
   // camera in every browser PROFILE, so an id saved from one (your everyday
   // Chrome) doesn't exist in another (run.py --open's own profile). With
@@ -1378,14 +1804,42 @@ function getWebcamStream(deviceId){
   // `ideal` it uses that camera when it's there and the default one when not.
   const constraints = {video: deviceId ? {deviceId: {ideal: deviceId}} : true, audio: false};
   navigator.mediaDevices.getUserMedia(constraints).then(stream => {
+    // superseded by a retry while this request sat on an unanswered prompt
+    if (_webcamStreams.get(key) !== s){ stream.getTracks().forEach(t => t.stop()); return; }
     const video = document.createElement("video");
     video.muted = true; video.playsInline = true; video.srcObject = stream;
     video.addEventListener("loadeddata", () => { s.ready = true; }, {once: true});
     video.play().catch(() => {});
     s.video = video;
-  }).catch(e => { console.warn(`[lightsaber] webcam stream ${key}: ${e.message || e}`); });
+    stream.getVideoTracks().forEach(t => t.addEventListener("ended", () => {
+      console.warn(`[lightsaber] webcam ${key} stopped — reopening`);
+      s.ready = false; s.failedAt = performance.now();
+    }));
+  }).catch(e => {
+    // A refusal waits for the permission to change instead of the timer:
+    // re-asking every 3s re-prompts after each dismissal, and Chrome blocks
+    // the site outright after a few of those.
+    s.failedAt = e.name === "NotAllowedError" ? Infinity : performance.now();
+    // once per camera, not every retry
+    if (firstTry) console.warn(`[lightsaber] webcam stream ${key}: ${e.message || e} — retrying every ${WEBCAM_RETRY_MS / 1000}s`);
+  });
   return s;
 }
+// Reopen every camera that isn't showing — called when camera permission
+// changes (granted in the editor, say, while this window sat waiting). Not
+// only the failed ones: a request still waiting on a prompt nobody will
+// answer (one on the projector, behind fullscreen) never fails, it just
+// hangs, and granting the permission elsewhere doesn't resolve it.
+function retryFailedWebcams(){
+  for (const s of _webcamStreams.values()) if (!s.ready) s.failedAt = -Infinity;
+}
+let _camPermission = null;   // "granted" | "prompt" | "denied" | null (unknown)
+try {
+  navigator.permissions.query({name: "camera"}).then(st => {
+    _camPermission = st.state;
+    st.onchange = () => { _camPermission = st.state; retryFailedWebcams(); };
+  }).catch(() => {});
+} catch (e) {}
 function getWebcamFrame(s){
   const vw = s.video.videoWidth || 1, vh = s.video.videoHeight || 1;
   if (!s.frameCanvas){ s.frameCanvas = document.createElement("canvas"); s.frameCtx = s.frameCanvas.getContext("2d"); }
@@ -1475,6 +1929,19 @@ function drawLayerText(ctx, layer, mapWin, opacity){
   }
 }
 
+// The warped grid as a mesh for visuals.js: (n+1)^2 points in drawing
+// coordinates, row-major from the top-left. Mirrors index.html's copy.
+const VISUAL_MESH_N = 16;
+function visualMesh(corners, toPx){
+  const H = homography(corners), n = VISUAL_MESH_N, pts = [];
+  for (let j = 0; j <= n; j++){
+    for (let i = 0; i <= n; i++){
+      const [x, y] = warpedPoint(H, _curGrid, (i / n) * 2 - 1, 1 - (j / n) * 2);
+      pts.push(toPx(x, y));
+    }
+  }
+  return {n, pts};
+}
 // Visualiser layers ("visual" fill, see visuals.js / visuals.py). Not through
 // drawMediaWarped: visuals.js renders the shape already warped (a true
 // projective warp in the shader, no triangle mesh — the mesh's overlap
@@ -1485,7 +1952,12 @@ function drawLayerVisual(ctx, layer, mapWin, opacity){
   if (!window.LSVisuals || (layer.corners || []).length !== 4) return;
   const quad = layer.corners.map(c => mapWin(c[0], c[1]));
   const preFold = layer.mirror_pre_distort ?? true;
+  // Under a grid warp the shader can't invert the mapping per pixel, so it
+  // gets the warped mesh instead and draws it in one GL call — still no
+  // overlapping triangles, so still no seams in semi-transparent content.
+  const mesh = _curGrid ? visualMesh(layer.corners, (x, y) => mapWin(x, y)) : null;
   const f = LSVisuals.frame(layer, quad, {
+    mesh,
     pxScale: 1,
     clip: {x: 0, y: 0, w: ctx.canvas.width, h: ctx.canvas.height},
     mirror: [!!layer.mirror_x, !!layer.mirror_y,
@@ -1496,6 +1968,83 @@ function drawLayerVisual(ctx, layer, mapWin, opacity){
   if (polyClipActive(layer)){ polyClipPath(ctx, layer, layer.corners, mapWin); ctx.clip(); }
   ctx.globalAlpha = opacity;
   ctx.drawImage(f.canvas, 0, 0, f.canvas.width, f.canvas.height, f.x, f.y, f.w, f.h);
+  ctx.restore();
+}
+
+// Checkerboard mapping aid (state.checker) — every content shape draws as a
+// checkerboard warped through its own corner-pin instead of its content, so
+// the shape and its distortion are visible on the actual surface while
+// mapping. Duplicated in index.html and output.html like the other draw
+// helpers; keep the two copies identical.
+//
+// The pattern is laid out in the shape's OWN unit square, with the column
+// count chosen from its on-screen aspect so cells read as squares when the
+// shape is undistorted — any warp then shows as cells going out of square.
+// Each shape gets its own hue (from its id, so it's stable) so overlapping
+// layers can be told apart on the wall; a border, a centre cross, a marker
+// in the top-left corner (to catch a flipped or rotated shape) and the
+// shape's name complete it. Opaque, so the warp mesh's overlap skirts can't
+// show through it.
+const CHECKER_TYPES = new Set(["media", "webcam", "text", "visual"]);
+const _checkerFrames = new Map();
+function checkerHue(id){
+  let h = 0;
+  for (const ch of String(id || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return h % 360;
+}
+function checkerGrid(qa){
+  const rows = 6;
+  return [Math.max(2, Math.min(32, Math.round(rows * (qa || 1)))), rows];
+}
+function checkerFrame(id, label, cols, rows){
+  const key = `${id}|${label}|${cols}x${rows}`;
+  let c = _checkerFrames.get(key);
+  if (c) return c;
+  if (_checkerFrames.size > 64) _checkerFrames.clear();   // dragging mints new grid sizes
+  c = document.createElement("canvas");
+  const W = 1024, H = Math.max(64, Math.round(W * rows / cols));
+  c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  const hue = checkerHue(id), cw = W / cols, ch = H / rows;
+  for (let j = 0; j < rows; j++){
+    for (let i = 0; i < cols; i++){
+      g.fillStyle = (i + j) % 2 ? `hsl(${hue},75%,40%)` : "#f0f0f0";
+      g.fillRect(Math.floor(i * cw), Math.floor(j * ch), Math.ceil(cw) + 1, Math.ceil(ch) + 1);
+    }
+  }
+  const lw = Math.max(6, Math.round(Math.min(W, H) * 0.025));
+  g.strokeStyle = `hsl(${hue},95%,58%)`; g.lineWidth = lw;
+  g.strokeRect(lw / 2, lw / 2, W - lw, H - lw);
+  g.strokeStyle = "#ff2a2a"; g.lineWidth = Math.max(3, lw * 0.5);
+  g.beginPath(); g.moveTo(W / 2, 0); g.lineTo(W / 2, H); g.moveTo(0, H / 2); g.lineTo(W, H / 2); g.stroke();
+  const m = Math.min(cw, ch) * 0.9;                      // top-left orientation marker
+  g.fillStyle = "#ff2a2a";
+  g.beginPath(); g.moveTo(lw, lw); g.lineTo(lw + m, lw); g.lineTo(lw, lw + m); g.closePath(); g.fill();
+  if (label){
+    const fs = Math.round(Math.min(W, H) * 0.09);
+    g.font = `bold ${fs}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+    g.textAlign = "center"; g.textBaseline = "middle";
+    const tw = g.measureText(label).width, y = H / 2 + fs * 1.4;
+    g.fillStyle = "rgba(0,0,0,.78)";
+    g.fillRect(W / 2 - tw / 2 - fs * 0.4, y - fs * 0.75, tw + fs * 0.8, fs * 1.5);
+    g.fillStyle = "#fff";
+    g.fillText(label, W / 2, y);
+  }
+  _checkerFrames.set(key, c);
+  return c;
+}
+let _checker = false;          // set from state.checker in drawPending
+function drawLayerChecker(ctx, layer, mapWin, name){
+  const corners = layer.corners;
+  if (!corners || corners.length !== 4) return;
+  const qa = quadAspect(corners, mapWin);
+  const [cols, rows] = checkerGrid(qa);
+  const frame = checkerFrame(layer.id, name, cols, rows);
+  ctx.save();
+  ctx.filter = "none";
+  if (polyClipActive(layer)){ polyClipPath(ctx, layer, corners, mapWin); ctx.clip(); }
+  drawMediaWarped(ctx, mapWin, homography(corners), corners, frame, frame.width, frame.height,
+                  1, "stretch", frame.width / frame.height, qa, false, false, 1, 1);
   ctx.restore();
 }
 
@@ -1646,7 +2195,9 @@ function paintComposite(layers, resW, resH, masterGain, active, testPattern, sho
   const windowTrail = layers && layers.length ? Math.max(0, ...layers.map(l => l.trail || 0)) : 0;
   tctx.fillStyle = windowTrail > 0 ? `rgba(0,0,0,${(1 - windowTrail).toFixed(3)})` : "#000";
   tctx.fillRect(0, 0, w, h);
-  const gain = masterGain ?? 1;
+  // The checkerboard is a calibration aid, so like the test pattern it
+  // ignores a Disable Visuals / crossfade dim.
+  const gain = _checker ? 1 : (masterGain ?? 1);
   // Letterbox against the CROPPED slice's own aspect ratio, not the full
   // canvas's (7/bug fix) — a 2048x768 canvas split into two 50%-width
   // viewports means each output is showing a 1024x768 (4:3-ish) region, and
@@ -1697,7 +2248,10 @@ function paintComposite(layers, resW, resH, masterGain, active, testPattern, sho
       // of them. Vector layers were the exception — a glow reached well
       // past the quad — and are gone. For media/webcam this also releases
       // the decoder (see the eviction sweep).
-      if (quadOffScreen(layer.corners, mapWin, w, h)) return;
+      // Under a grid warp the bounds come from the warped outline: a pulled
+      // edge point can carry content well past the corner pins.
+      if (quadOffScreen(_curGrid ? warpHull(homography(layer.corners), _curGrid) : layer.corners,
+                        mapWin, w, h)) return;
       // Filters (5/2) — see index.html's paintCanvasEditor for the full
       // rationale; layer.brightness/contrast/hue/saturation/colourize_* come
       // straight off the broadcast (composite.py's per-poly overrides), not
@@ -1729,6 +2283,16 @@ function paintComposite(layers, resW, resH, masterGain, active, testPattern, sho
     // symmetric about the authored edge, so content bleeds up to ~feather px
     // outside the mask at falling alpha.
     const drawContentLayer = (surf, layer, opacity) => {
+      _curGrid = activeGrid(layer.warp_grid);   // read by drawMediaWarped / drawLayerVisual
+      // Checkerboard mapping aid: replaces the content outright — no key,
+      // FX, feather or kaleidoscope, and shown even while stopped, since you
+      // map with the engine idle. Its videos aren't touched, so their
+      // decoders are released while you map.
+      if (_checker && CHECKER_TYPES.has(layer.source_type)){
+        if (!quadOffScreen(_curGrid ? warpHull(homography(layer.corners), _curGrid) : layer.corners, mapWin, w, h))
+          drawLayerChecker(surf.ctx, layer, mapWin, layer.label || `shape ${layers.indexOf(layer) + 1}`);
+        return;
+      }
       const f = polyClipAuthored(layer) ? featherDevicePx(layer) : 0;
       // A key needs the same side buffer a feather does — it runs over the
       // WARPED pixels, which is what keeps per-pixel alpha out of the warp
@@ -1738,7 +2302,11 @@ function paintComposite(layers, resW, resH, masterGain, active, testPattern, sho
       const fx = fxActive(layer);
       const px = fx ? fxPixelDevicePx(layer) : 0;
       const kal = kaleidoSegments(layer);
-      if (f <= 0.1 && !keyed && !fx && !kal){ paintLayerContent(surf, layer, opacity); return; }
+      // Time effects only while active: Stop must go fully black, and a
+      // held frame or a trail would otherwise outlive it. Not drawing the
+      // shape also drops its history (timeFrameEnd), so Start begins clean.
+      const tm = active && timeFxActive(layer);
+      if (f <= 0.1 && !keyed && !fx && !kal && !tm){ paintLayerContent(surf, layer, opacity); return; }
       // Only this layer's own footprint is touched, not the whole frame. The
       // clear and the blit either side of a feather are full-frame operations
       // by default, and with several feathered layers that cost — not the
@@ -1770,6 +2338,8 @@ function paintComposite(layers, resW, resH, masterGain, active, testPattern, sho
         fctx.globalCompositeOperation = "source-over";
         fctx.filter = "none";
       }
+      // Last, over the finished shape; it does its own blit (see applyTimeFx).
+      if (tm){ fb.ctx.restore(); applyTimeFx(surf.ctx, fb, layer, bx, by, bw, bh); return; }
       blitBuffer(surf.ctx, fb, bx, by, bw, bh);
     };
     // Bounded-depth punches (see punchBand) have to be applied to the layers
@@ -1804,6 +2374,9 @@ function paintComposite(layers, resW, resH, masterGain, active, testPattern, sho
       run = {key, hits, surf: hits.length ? openBuffer(getPunchCanvas(w, h), w, h) : scratch};
       return run.surf;
     };
+    // History is in this window's device pixels: anything that moves them
+    // invalidates it. Flip is applied to the finished frame, so it doesn't.
+    timeFrameBegin(`${w}x${h}|${resW}x${resH}|${JSON.stringify(vp)}|${filters.keystoneH}|${filters.keystoneV}`);
     ordered.forEach(layer => safeLayer(layer, () => {
       const opacity = layer.opacity ?? 1;   // gain applied once at the end, not here
       tctx.filter = "none";
@@ -1827,7 +2400,8 @@ function paintComposite(layers, resW, resH, masterGain, active, testPattern, sho
       drawContentLayer(surfaceFor(layer.z_index ?? 5), layer, opacity);
     }));
     flushRun();
-  }
+    timeFrameEnd();
+  } else _timeState.clear();          // an emptied canvas keeps no history
   tctx.shadowBlur = 0;
   tctx.filter = "none";
   // Single blit, single alpha (8) — the actual master-gain fade, applied
@@ -1912,7 +2486,10 @@ let _latest = null, _fresh = false, _lastPaintAt = 0;
 function _wantsContinuousPaint(m){
   const st = m && m.state;
   if (!st || !st.active || st.frozen) return false;
+  // Time effects count as live whatever the source: a trail keeps fading
+  // and a stutter/echo keeps stepping with no new message to prompt a paint.
   return (m.composite || []).some(l => l.source_type === "webcam" || l.source_type === "visual"
+    || timeFxActive(l)
     || (l.source_type === "media" && _MEDIA_VIDEO_EXT.has(
          String(l.media_link || l.media || "").split(".").pop().toLowerCase())));
 }
@@ -1935,6 +2512,7 @@ function drawPending(){
   const active = !!(m.state && m.state.active);
   updateMediaPlayback(active, m.state && m.state.frozen);
   applyOutputFilters(m.state);
+  _checker = !!(m.state && m.state.checker);
   const tp = !!(m.state && m.state.test_pattern && m.state.test_pattern[(+outputId || 1) - 1]);
   paintComposite(m.composite, (m.state && m.state.project_width) || 1920,
                   (m.state && m.state.project_height) || 1080,

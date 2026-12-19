@@ -207,6 +207,76 @@ rotated quad does not cover, painting past the surface the shape was aligned
 to. It needs a snapshot canvas because the wedges are drawn back over the same
 buffer they are read from.
 
+**Time** (`time_*`) — stutter, echo and trails — is the one *stateful* stage.
+It runs last on the side buffer, after the key, FX, kaleidoscope and feather, so
+what it holds is exactly what the shape showed, transparency included. Each
+window keeps the shape's history itself (`applyTimeFx`, duplicated in both
+renderers), in device pixels cropped to the shape's bbox. Replaying an echo is
+then one `drawImage`, with no re-warp and no per-echo alpha through the warp
+mesh. The cost is that history is only valid while device space holds still:
+a resize, an editor zoom/pan or an output viewport change resets it.
+
+- **Stutter** holds the picture (and the shape's position) for `time_stutter`
+  ms. With `time_stutter_jitter` j, segment k refreshes at `k*P + j*P*hash(id,
+  k)`, so holds run P(1-j) to P(1+j) and still average one per period.
+- **Echo** snapshots the (stuttered) picture once per `time_echo_gap` ms and
+  draws the last `time_echoes` back at `time_echo_decay^k`, oldest first.
+- **Trails** keep a full-frame buffer per shape, faded and drawn into every
+  frame. `time_trail` is the seconds to fade to 5%, so the editor and outputs
+  agree whatever their frame rate.
+- **Blend** (`time_blend`): `lighten` (default), `add`, `behind`, `over`.
+  Echoes composite in a shape-local buffer, so lighten/add combine the shape
+  with its own past, not with what lies under it. For trails, lighten/add
+  keep the brightest (peak hold); behind/over draw the present over the
+  past, which only shows where the present is transparent.
+
+Stutter and echo run off `Date.now()`, not `performance.now()`, so every
+window on one machine refreshes on the same instants and a shape spanning two
+outputs stays in step. Trails accumulate per window.
+
+The trail fade is the trap. Multiplying alpha by `keep` on an 8-bit canvas
+never finishes: once `round(a*keep) == a` the pixel stays put for good, and a
+dark room shows the ghost. The fade is therefore an `feFuncA` table of
+`min(a*keep, a - 0.6/255)`, sampled at exactly the 256 levels Chromium's LUT
+uses, so every level is guaranteed to step down. It is applied in fixed 4%
+steps rather than every frame. A long trail's per-frame `keep` is ~0.995, and
+at that rate the forced one-level step would take over below half alpha and
+cut the tail short. `suite_render`'s `render/time/trail-fades-to-zero` checks
+for an exact black.
+
+Outputs apply time effects only while active, so Stop stays black, and a
+shape that isn't drawn in a frame drops its history (`timeFrameEnd`). The
+editor runs them even while stopped, for tuning against a live webcam.
+Memory is per window: one bbox canvas per echo, plus two full-frame canvases
+per trail. `TIME_LIMITS` in canvases.py caps echoes at 12, and it is also the
+one table of ranges both `from_dict` and `set_polygon` clamp through.
+
+**Keep** freezes a shape's last `time_keep_poses` snapshots, the same echo
+history (`time_echo_gap` apart), into one picture behind the live content.
+The history runs `poses + 2` deep even with no echoes showing, so a window
+that hears about a keep up to two gaps late still has every pose taken
+before the press. A keep is only a press time (wall ms) held by the
+compositor (`CompositeRenderer.time_keep`, runtime and never saved). It rides
+in each layer as `time_keeps`, and `_live_time_keeps` drops expired ones on
+the render thread. Each window merges a keep once, when it first sees the
+stamp. It merges the poses whose gap period (`ep`, tagged on every snapshot)
+is at or before the press, which is why every window picks the same poses.
+After that the keep costs one `drawImage` a frame, however many poses it
+holds.
+
+The merged fan runs linearly from full opacity (newest pose) down to
+`time_echo_decay` (oldest). Live echoes use `decay^k` instead, but at that
+rate a 15-pose fan would vanish after the fifth pose. Poses merge with
+lighten for `add` too, because the parts that don't move overlap in every
+pose and adding 15 of them burns to white. Hold and fade are draw opacity,
+not a destructive fade, so a fading keep can't leave ghosts. Stop clears
+every keep. In the editor, keeps come from the broadcast layer and are
+grafted onto the authored shape (`tpoly` in `drawContentPoly`), because the
+canvas document doesn't carry runtime state.
+
+The older Colourize **trails** is a different thing: frame-wide (it fades the
+whole output instead of clearing it, strongest shape wins) and unchanged.
+
 **Fit** controls how content of one aspect fills a quad of another —
 `stretch`, `fit` (letterbox) or `crop`.
 
@@ -219,7 +289,7 @@ is about the mouse, not about freezing the shape.
 
 Two independent mechanisms, easy to confuse:
 
-**Preset clip shapes** (circle, hexagon, triangle, square) are computed from
+**Preset clip shapes** (circle, N-gon, and the older hexagon, triangle and square) are computed from
 the quad's screen-space bounding box, with a size multiplier. They do *not*
 follow the corner pins — a circle clip stays circular however hard the quad
 is keystoned. Hard-edged only; feathering was removed because a CSS blur per
@@ -236,6 +306,31 @@ pixels. **Warp** drags the four corner pins; **Mask** drags the silhouette
 (double-click an edge to add a point, a point to remove it). The inactive
 one's handles are drawn demoted rather than hidden. `Esc` returns to Warp.
 Mode is editor state and is never persisted.
+
+### Warp and mask (projection mapping)
+
+Two panes, and the open one decides which handles the canvas shows:
+
+- **Warp** — the corner pins (a projective homography), plus an optional
+  **grid warp** (`warp_grid`: 3×3, 4×4 or 5×5 control points). The grid is
+  stored as offsets in the shape's own unit square, the same space as
+  `clip_points`, so the corner pins and any effector moving the shape carry it
+  along. A point (u, v) of the content lands at the homography of
+  (u, v) + D(u, v), D being a Catmull-Rom interpolation of the offsets; the four
+  corner nodes are pinned at zero (the corner pins are those). `warpedPoint()`
+  in both renderers is the one mapping; `drawMediaWarped` uses it with a 12×12
+  mesh and skips its single-draw parallelogram path, culling uses the warped
+  outline (`warpHull`), polygon masks bend with it, and visualisers get the
+  warped grid as one GL mesh (`opts.mesh` in visuals.js) since the shader's
+  per-pixel inverse only works for a homography.
+- **Mask** — Polygon on a row of its own, as the one used most for mapping
+  (`clip_shape: "custom"` with `clip_points`; double-click an edge to add a
+  point), then None / Circle (truly round) / Ellipse (fills the shape) /
+  N-gon, and feather. N-gon is `clip_shape: "ngon"` with `clip_sides` (3–12,
+  default 6): a regular polygon inscribed in the circle preset's ellipse,
+  flat edge at the bottom, regular by default (`clip_uniform`). Hexagon,
+  triangle and square still render, and their "more" dropdown appears only on
+  a shape that uses one — N-gon covers all three.
 
 ### Per-shape overrides
 
@@ -307,10 +402,23 @@ page places it with one `drawImage` under the shape's usual mask clip,
 opacity and filter. Each frame is rendered at the shape's on-screen size,
 capped at 1280 px on its long side.
 
-Presets: `starfield`, `clouds`, `turbulence`, `oil`, `ink`, `aurora`. All
-are stateless by design — the ink drops, for instance, are timed events seeded
-by drop index and cycle rather than a fluid simulation, which is what keeps
-every output in step. Six on one 1080p output hold 30fps on the AMD iGPU.
+Presets: `starfield`, `clouds`, `turbulence`, `oil`, `ink`, `aurora`,
+`density` (ported from chromagraph's density map). All are stateless by
+design — the ink drops, for instance, are timed events seeded by drop index
+and cycle rather than a fluid simulation, which is what keeps every output in
+step. Six on one 1080p output hold 30fps on the AMD iGPU.
+
+**Two exceptions to "stateless":** a preset with a `trails` param gets
+GPU feedback trails (`TRAIL_FS` in visuals.js: previous frame × persistence −
+a small epsilon, so trails reach true black instead of leaving 8-bit ghosts),
+which carry state between frames and can differ slightly between outputs;
+and **beat** (`uBeat`, a 0..1 pulse) — the editor detects onsets on the bass
+band and sends a running count with the levels, the server stamps each new
+count on its own clock, and windows read `audio_bands.beat_age`, so every
+output pulses from the same instant.
+
+A param can have named **choices** (`"choices": {"palette": [...]}` in the
+preset), shown as a dropdown and stored as the index.
 
 **Adding a preset:** add its parameters to `PRESETS` (and, if speed should
 follow audio, a branch in `phase_rate`) in `visuals.py`, and a
@@ -424,6 +532,13 @@ the show rather than living in one browser's storage):
   flip/keystone
 - **test pattern** — a keystone-aware alignment grid, drawn through the same
   transform as real content. Deliberately runtime-only, never saved.
+
+The **checkerboard** (canvas toolbar) is the per-shape counterpart: every
+content shape draws as a checkerboard in its own unit square, warped through
+its corner-pin, on the editor and every output at once — for lining shapes up
+on the surface. Runtime-only like the test pattern (`state.checker`,
+`set_checker`), shown while stopped, and it skips key/FX/feather/kaleidoscope
+so what you see is purely the geometry and mask.
 
 A cropped output letterboxes against the *cropped slice's* aspect, not the
 full canvas's — otherwise a 2048×768 canvas split in two stretches each half.

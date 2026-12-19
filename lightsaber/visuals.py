@@ -127,6 +127,32 @@ PRESETS: dict[str, dict] = {
             "react_bass":  ("bass → speed", 0.0, 3.0, 0.01, 0.6),
         },
     },
+    # Ported from chromagraph's density map layer (dots mode, plus its
+    # per-layer trails effect). There the density is counted from data rows;
+    # here it comes from a drifting noise field, and each dot wanders gently
+    # within its bin so the trails have motion to smear. The palettes are the
+    # same perceptual ramps chromagraph offers.
+    "density": {
+        "label": "Density dots",
+        "hint": "a grid of soft dots sized and coloured by a drifting density field, with trails — beats make them pulse and burst outwards",
+        "params": {
+            "speed":      ("flow speed", 0.0, 2.0, 0.01, 0.4),
+            "direction":  ("flow direction", 0.0, 1.0, 0.005, 0.25),
+            "bins":       ("dots across", 10.0, 80.0, 1.0, 36.0),
+            "dot_size":   ("dot size", 0.2, 1.0, 0.01, 0.8),
+            "jitter":     ("jitter", 0.0, 0.8, 0.01, 0.35),
+            "wander":     ("wander", 0.0, 1.0, 0.01, 0.4),
+            "scale":      ("field scale", 0.3, 4.0, 0.01, 1.2),
+            "threshold":  ("threshold", 0.0, 0.9, 0.01, 0.15),
+            "palette":    ("palette", 0.0, 3.0, 1.0, 0.0),
+            "brightness": ("brightness", 0.0, 2.0, 0.01, 1.0),
+            "trails":     ("trails", 0.0, 0.97, 0.01, 0.8),
+            "react_bass": ("bass → density", 0.0, 2.0, 0.01, 0.8),
+            "beat_pulse": ("beat → pulse", 0.0, 2.0, 0.01, 1.0),
+            "beat_burst": ("beat → burst", 0.0, 2.0, 0.01, 0.8),
+        },
+        "choices": {"palette": ["magma", "viridis", "inferno", "plasma"]},
+    },
 }
 DEFAULT_PRESET = "starfield"
 
@@ -191,7 +217,9 @@ def phase_rate(preset: str, params: dict, bands: dict) -> float:
 # starfield wants an obvious surge on a kick; clouds and oil only a nudge, or
 # they read as jittery rather than swelling.
 _BASS_SPEED_GAIN = {"starfield": 2.0, "clouds": 1.0, "turbulence": 1.5,
-                    "oil": 1.0, "ink": 1.5, "aurora": 0.8}
+                    "oil": 1.0, "ink": 1.5, "aurora": 0.8, "density": 0.0}
+# (density: bass already drives the field itself, via react_bass in the
+# shader; pushing the drift as well made the dots slide on every kick.)
 
 
 def presets_for_ui() -> dict:
@@ -200,7 +228,11 @@ def presets_for_ui() -> dict:
         name: {
             "label": p["label"], "hint": p["hint"],
             "params": [{"key": k, "label": s[0], "min": s[1], "max": s[2],
-                        "step": s[3], "default": s[4]} for k, s in p["params"].items()],
+                        "step": s[3], "default": s[4],
+                        # Named choices for an integer param (a palette):
+                        # the editor shows a dropdown instead of a slider.
+                        **({"choices": p["choices"][k]} if k in p.get("choices", {}) else {})}
+                       for k, s in p["params"].items()],
         }
         for name, p in PRESETS.items()
     }

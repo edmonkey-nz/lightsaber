@@ -227,8 +227,14 @@
   input[type=text]:focus,input[type=number]:focus,textarea:focus{outline:none;border-color:var(--cyan)}
   select{background:var(--panel2);border:1px solid var(--line);color:var(--ink);
          border-radius:8px;padding:6px 8px;font-size:12px;font-family:var(--mono);
-         flex:0 0 auto}
-  .field select{flex:1}
+         flex:0 0 auto;max-width:100%;text-overflow:ellipsis}
+  /* A select is as wide as its LONGEST option, and a flex item won't shrink
+     below its content by default — so one long device name ("Monitor of
+     Built-in Audio Analog Stereo…") pushed the buttons beside it off the
+     panel. Inside the inspector they may shrink; the closed select truncates,
+     the open list still shows names in full. Not global: the canvas toolbar's
+     selects would then shrink first and cut the canvas name instead. */
+  .field select, .drawer-content .row select{flex:1 1 0;min-width:0}
   select:focus{outline:none;border-color:var(--cyan)}
   button{background:var(--panel2);border:1px solid var(--line);color:var(--ink);
          border-radius:8px;padding:8px 12px;font-size:13px;cursor:pointer}
@@ -343,6 +349,10 @@
      integrated, grey = unknown, the default red = software rendering. */
   .statusdot.warn{background:var(--amber);box-shadow:0 0 6px var(--amber)}
   .statusdot.unknown{background:var(--dim);box-shadow:none}
+  .mask-kind-row{display:flex;gap:4px;flex:1;min-width:0}
+  .mask-kind-col{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
+  .mask-kind-col > button{justify-content:center}
+  .mask-kind-row button{flex:1;padding:6px 4px;min-width:0}
   .gpuname{color:var(--ink);font-family:var(--mono);font-size:11px;max-width:32ch;
            overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .statushead{display:flex;align-items:center;gap:8px}
@@ -484,7 +494,12 @@
   <symbol id="bi-display" viewBox="0 0 16 16"><path d="M0 4s0-2 2-2h12s2 0 2 2v6s0 2-2 2h-4q0 1 .25 1.5H11a.5.5 0 0 1 0 1H5a.5.5 0 0 1 0-1h.75Q6 13 6 12H2s-2 0-2-2zm1.398-.855a.76.76 0 0 0-.254.302A1.5 1.5 0 0 0 1 4.01V10c0 .325.078.502.145.602q.105.156.302.254a1.5 1.5 0 0 0 .538.143L2.01 11H14c.325 0 .502-.078.602-.145a.76.76 0 0 0 .254-.302 1.5 1.5 0 0 0 .143-.538L15 9.99V4c0-.325-.078-.502-.145-.602a.76.76 0 0 0-.302-.254A1.5 1.5 0 0 0 13.99 3H2c-.325 0-.502.078-.602.145"/></symbol>
   <symbol id="bi-exclamation-triangle-fill" viewBox="0 0 16 16"><path d="M8.982 1.566a1.13 1.13 0 0 0-1.96 0L.165 13.233c-.457.778.091 1.767.98 1.767h13.713c.889 0 1.438-.99.98-1.767zM8 5c.535 0 .954.462.9.995l-.35 3.507a.552.552 0 0 1-1.1 0L7.1 5.995A.905.905 0 0 1 8 5m.002 6a1 1 0 1 1 0 2 1 1 0 0 1 0-2"/></symbol>
   <symbol id="bi-eraser-fill" viewBox="0 0 16 16"><path d="M8.086 2.207a2 2 0 0 1 2.828 0l3.879 3.879a2 2 0 0 1 0 2.828l-5.5 5.5A2 2 0 0 1 7.879 15H5.12a2 2 0 0 1-1.414-.586l-2.5-2.5a2 2 0 0 1 0-2.828zm.66 11.34L3.453 8.254 1.914 9.793a1 1 0 0 0 0 1.414l2.5 2.5a1 1 0 0 0 .707.293H7.88a1 1 0 0 0 .707-.293z"/></symbol>
+  <symbol id="ls-checker" viewBox="0 0 16 16"><path d="M1 1h4.67v4.67H1zm9.33 0H15v4.67h-4.67zM5.67 5.67h4.66v4.66H5.67zM1 10.33h4.67V15H1zm9.33 0H15V15h-4.67z"/><path d="M1.5 1.5h13v13h-13z" fill="none" stroke="currentColor"/></symbol>
   <symbol id="ls-visual" viewBox="0 0 16 16"><path d="M4.6 14h7.2a3.1 3.1 0 0 0 .3-6.18A4.2 4.2 0 0 0 4 8.1 3 3 0 0 0 4.6 14z"/><circle cx="3" cy="3" r="1.1"/><circle cx="7.4" cy="1.8" r=".7"/><circle cx="13" cy="3.4" r=".9"/></symbol>
+  <!-- not Bootstrap: hand-drawn for the Time pane — a disc and two fading echoes -->
+  <!-- not Bootstrap: hand-drawn for the Audio pane -->
+  <symbol id="bi-mic" viewBox="0 0 16 16"><rect x="5.5" y="1" width="5" height="9" rx="2.5"/><path d="M3.25 7.5a4.75 4.75 0 0 0 9.5 0M8 12.25v2.5M5.5 14.75h5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
+  <symbol id="bi-echo" viewBox="0 0 16 16"><circle cx="11.25" cy="8" r="3.75"/><circle cx="6" cy="8" r="2.9" opacity=".55"/><circle cx="2.4" cy="8" r="2.1" opacity=".28"/></symbol>
   <symbol id="bi-stars" viewBox="0 0 16 16"><path d="M7.657 6.247c.11-.33.576-.33.686 0l.645 1.937a2.89 2.89 0 0 0 1.829 1.828l1.936.645c.33.11.33.576 0 .686l-1.937.645a2.89 2.89 0 0 0-1.828 1.829l-.645 1.936a.361.361 0 0 1-.686 0l-.645-1.937a2.89 2.89 0 0 0-1.828-1.828l-1.937-.645a.361.361 0 0 1 0-.686l1.937-.645a2.89 2.89 0 0 0 1.828-1.828zM3.794 1.148a.217.217 0 0 1 .412 0l.387 1.162c.173.518.579.924 1.097 1.097l1.162.387a.217.217 0 0 1 0 .412l-1.162.387A1.73 1.73 0 0 0 4.593 5.69l-.387 1.162a.217.217 0 0 1-.412 0L3.407 5.69A1.73 1.73 0 0 0 2.31 4.593l-1.162-.387a.217.217 0 0 1 0-.412l1.162-.387A1.73 1.73 0 0 0 3.407 2.31zM10.863.099a.145.145 0 0 1 .274 0l.258.774c.115.346.386.617.732.732l.774.258a.145.145 0 0 1 0 .274l-.774.258a1.16 1.16 0 0 0-.732.732l-.258.774a.145.145 0 0 1-.274 0l-.258-.774a1.16 1.16 0 0 0-.732-.732L9.1 2.137a.145.145 0 0 1 0-.274l.774-.258c.346-.115.617-.386.732-.732z"/></symbol>
   <symbol id="bi-eyedropper" viewBox="0 0 16 16"><path d="M13.354.646a1.207 1.207 0 0 0-1.708 0L8.5 3.793l-.646-.647a.5.5 0 1 0-.708.708L8.293 5l-7.147 7.146A.5.5 0 0 0 1 12.5v1.793l-.854.853a.5.5 0 1 0 .708.707L1.707 15H3.5a.5.5 0 0 0 .354-.146L11 7.707l1.146 1.147a.5.5 0 0 0 .708-.708l-.647-.646 3.147-3.146a1.207 1.207 0 0 0 0-1.708zM2 12.707l7-7L10.293 7l-7 7H2z"/></symbol>
   <symbol id="bi-film" viewBox="0 0 16 16"><path d="M0 1a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1zm4 0v6h8V1zm8 8H4v6h8zM1 1v2h2V1zm2 3H1v2h2zM1 7v2h2V7zm2 3H1v2h2zm-2 3v2h2v-2zM15 1h-2v2h2zm-2 3v2h2V4zm2 3h-2v2h2zm-2 3v2h2v-2zm2 3h-2v2h2z"/></symbol>
@@ -537,6 +552,7 @@
     <button class="icon-btn" id="seq-header-toggle" title="Play/pause the sequencer"><svg class="bi" aria-hidden="true"><use href="#bi-play-fill"/></svg></button>
   </div>
   <div id="output-toggle-list" style="display:flex;gap:8px"></div>
+  <button id="keep-all" title="Keep (K): freeze the last poses of every shape with Keep poses set, behind the live picture. Shift+click or Shift+K clears every keep."><svg class="bi" aria-hidden="true"><use href="#bi-echo"/></svg><span>Keep</span></button>
   <button class="go" id="master-toggle" style="min-width:100px"><svg class="bi" aria-hidden="true"><use href="#bi-play-fill"/></svg><span>Start</span></button>
 </header>
 <main>
@@ -786,6 +802,7 @@
             <span class="tb-divider" aria-hidden="true"></span>
             <button id="toggle-frame-guides" class="amber" title="Show the output frame guides — where each projector's slice starts and stops"><svg class="bi" aria-hidden="true"><use href="#bi-border-outer"/></svg></button>
             <button id="toggle-hide-borders" title="Hide shape outlines, corner pins and mask handles for a clean view — the selected shape still shows its own, so deselect for a completely clean canvas"><svg class="bi" aria-hidden="true"><use href="#bi-square"/></svg></button>
+            <button id="toggle-checker" title="Checkerboard — show every shape as a warped checkerboard, here AND on the projector outputs, to line shapes up and see their distortion on the real surface. Each shape gets its own colour, a centre cross, a top-left marker and its name. Not saved; works with the engine stopped."><svg class="bi" aria-hidden="true"><use href="#ls-checker"/></svg></button>
             <button id="toggle-z-badges" class="amber" title="Show each shape's paint order (z-index) on the canvas"><svg class="bi" aria-hidden="true"><use href="#bi-front"/></svg></button>
             <button id="toggle-live-preview" class="amber" title="Live preview of video, webcam, text and visualisers in this editor. Turn it OFF during a show: the editor is a full extra renderer with its own video decoders, and on a 3-output project it halved every output's frame rate. Shape outlines and handles stay."><svg class="bi" aria-hidden="true"><use href="#bi-display"/></svg></button>
             <button id="canvas-freeze-btn" title="Freeze shape playback — content stays visible, just stops animating"><svg class="bi" aria-hidden="true"><use href="#bi-snow"/></svg></button>
@@ -823,11 +840,14 @@
         <h2 class="rail-title">Panes</h2>
         <button id="handle-shapesettings" class="drawer-handle-btn" data-drawer="shapesettings" title="Shape settings" aria-label="Shape settings"><svg class="bi" aria-hidden="true"><use href="#bi-sliders"/></svg></button>
         <button id="handle-playback" class="drawer-handle-btn" data-drawer="playback" title="Playback — video in/out, speed, loop mode" aria-label="Playback"><svg class="bi" aria-hidden="true"><use href="#bi-play-fill"/></svg></button>
-        <button id="handle-mask" class="drawer-handle-btn" data-drawer="mask" title="Mask / clipping" aria-label="Mask and clipping"><svg class="bi" aria-hidden="true"><use href="#bi-scissors"/></svg></button>
+        <button id="handle-warp" class="drawer-handle-btn" data-drawer="warp" title="Warp — corner pins, to fit a shape onto the surface" aria-label="Warp"><svg class="bi" aria-hidden="true"><use href="#bi-bounding-box"/></svg></button>
+        <button id="handle-mask" class="drawer-handle-btn" data-drawer="mask" title="Mask — circle, ellipse or your own polygon outline" aria-label="Mask"><svg class="bi" aria-hidden="true"><use href="#bi-scissors"/></svg></button>
         <button id="handle-colourize" class="drawer-handle-btn" data-drawer="colourize" title="Colourize" aria-label="Colourize"><svg class="bi" aria-hidden="true"><use href="#bi-palette-fill"/></svg></button>
         <button id="handle-transform" class="drawer-handle-btn" data-drawer="transform" title="Transform — flip and mirror" aria-label="Transform"><svg class="bi" aria-hidden="true"><use href="#bi-arrows-angle-expand"/></svg></button>
         <button id="handle-key" class="drawer-handle-btn" data-drawer="key" title="Key — chroma / luma keying" aria-label="Key"><svg class="bi" aria-hidden="true"><use href="#bi-eyedropper"/></svg></button>
         <button id="handle-fx" class="drawer-handle-btn" data-drawer="fx" title="FX — pixelate, posterize, solarize, invert, duotone" aria-label="FX"><svg class="bi" aria-hidden="true"><use href="#bi-stars"/></svg></button>
+        <button id="handle-time" class="drawer-handle-btn" data-drawer="time" title="Time — trails, echo, stutter" aria-label="Time"><svg class="bi" aria-hidden="true"><use href="#bi-echo"/></svg></button>
+        <button id="handle-audio" class="drawer-handle-btn" data-drawer="audio" title="Audio — mic input, band and beat meters" aria-label="Audio"><svg class="bi" aria-hidden="true"><use href="#bi-mic"/></svg></button>
         <button id="handle-effectors" class="drawer-handle-btn" data-drawer="effectors" title="Effectors — LFO and audio modulation" aria-label="Effectors"><svg class="bi" aria-hidden="true"><use href="#bi-activity"/></svg></button>
       </div>
 
@@ -968,15 +988,64 @@
            settings for the same reason. The Distort/Mask toggle comes with
            them: it selects which geometry the canvas drag handles edit, so
            it belongs beside the mask it edits, not beside the fill type. -->
+      <!-- Projection mapping is two jobs, and they used to share one pane
+           with a Distort/Mask toggle deciding which handles the canvas
+           showed: WARP bends the content onto the surface (corner pins), MASK
+           chooses which part of it shows. Separate panes now, and the open
+           pane decides which handles are live — the same split MadMapper and
+           Resolume make. -->
+      <div id="content-warp" class="drawer-content" style="display:none">
+      <div class="group" id="g-warp">
+        <h2>Warp</h2>
+        <div class="hint" id="warp-empty" style="display:none">select a shape to warp it</div>
+        <div id="warp-fields" class="stack">
+          <div class="hint" id="warp-hint">drag the four corner pins on the canvas onto the corners of the surface you're projecting on · <b>shift</b>-drag a corner to scale the whole shape · drag inside to move it</div>
+          <div class="field" id="warp-grid-field"><label>points</label>
+            <div class="mask-kind-row" id="warp-grid-row">
+              <button data-grid="0" title="Corner pins only — four points, a flat surface">Corners</button>
+              <button data-grid="3" title="A 3x3 grid: pull the edge midpoints and centre to bend the content over a curved surface">3×3</button>
+              <button data-grid="4" title="A 4x4 grid">4×4</button>
+              <button data-grid="5" title="A 5x5 grid — the most points, for complex surfaces">5×5</button>
+            </div></div>
+          <div class="hint" id="warp-grid-hint" style="display:none">drag the amber points to bend the content over a curved or uneven surface — it bends smoothly between them. The corner pins still move the whole thing. Changing the grid size keeps the bend you've made.</div>
+          <div class="row" id="warp-grid-reset-row" style="gap:6px;display:none">
+            <button id="warp-grid-reset" style="flex:1" title="Flatten the grid back to the corner pins, keeping the grid size"><svg class="bi" aria-hidden="true"><use href="#bi-arrow-counterclockwise"/></svg><span>Flatten grid</span></button>
+          </div>
+          <div class="row" style="gap:6px">
+            <button id="warp-checker" style="flex:1" title="Show every shape as a warped checkerboard, here and on the outputs — the easiest way to see a shape's fit on the real surface"><svg class="bi" aria-hidden="true"><use href="#ls-checker"/></svg><span>Checkerboard</span></button>
+            <button id="mask-reset-distort" style="flex:1" title="Undo the corner-pin distortion, keeping the shape where it is"><svg class="bi" aria-hidden="true"><use href="#bi-arrow-counterclockwise"/></svg><span>Reset distortion</span></button>
+          </div>
+        </div>
+      </div>
+      </div>
+
       <div id="content-mask" class="drawer-content" style="display:none">
       <div class="group" id="g-mask">
-        <h2>Mask / clipping</h2>
+        <h2>Mask</h2>
         <div class="hint" id="mask-empty" style="display:none">select a shape to mask it</div>
         <div id="mask-fields" class="stack">
-          <div class="field" id="poly-clip-field"><label>clip shape</label>
+          <!-- Polygon gets a line of its own: it's the one used most for
+               mapping (an outline traced round a real object), and it's a
+               different kind of thing from the presets below — drawn, not
+               picked. -->
+          <div class="field" id="poly-clip-field"><label>shape</label>
+            <div class="mask-kind-col" id="mask-kind-row">
+              <button data-mask="polygon" title="Your own outline — drag its points on the canvas; double-click an edge to add a point"><svg class="bi" aria-hidden="true"><use href="#bi-pencil"/></svg><span>Polygon — trace your own outline</span></button>
+              <div class="mask-kind-row">
+                <button data-mask="none" title="No mask — the whole warped shape shows">None</button>
+                <button data-mask="circle" title="A true circle, whatever the shape's proportions">Circle</button>
+                <button data-mask="ellipse" title="An ellipse filling the shape">Ellipse</button>
+                <button data-mask="ngon" title="A regular polygon — choose 3 to 12 sides">N-gon</button>
+              </div>
+            </div></div>
+          <div class="field" id="poly-clip-sides-field" style="display:none"><label>sides</label>
+            <input type="range" id="poly-clip-sides" min="3" max="12" step="1" value="6">
+            <span class="val" id="v-polyclipsides">6</span></div>
+          <!-- The older presets, kept so canvases that use them render
+               unchanged; only shown on a shape that still has one. -->
+          <div class="field" id="poly-clip-more-field" style="display:none"><label>more</label>
             <select id="poly-clip-shape">
-              <option value="">none</option>
-              <option value="circle">circle</option>
+              <option value="">—</option>
               <option value="hexagon">hexagon</option>
               <option value="triangle">triangle</option>
               <option value="square">square</option>
@@ -988,22 +1057,10 @@
             <input type="checkbox" id="poly-clip-uniform">
             <span>keep it true (don't stretch to the shape)</span></label>
           <div class="hint" id="poly-clip-uniform-hint" style="display:none">a preset is sized from the shape's bounding box, so on a wide shape "circle" comes out an ellipse. Tick this for a truly round porthole regardless of the shape it sits in.</div>
-          <!-- (43) Custom polygon is a different KIND of thing from the
-               presets — you draw it by hand rather than pick it — and it was
-               buried as the last row of a dropdown. Its own button says so. -->
-          <div class="field" id="poly-clip-custom-field" style="margin-top:4px">
-            <label>custom</label>
-            <button id="poly-clip-custom-btn" style="flex:1" title="Draw your own mask outline on the canvas"><svg class="bi" aria-hidden="true"><use href="#bi-pencil"/></svg><span>Draw custom polygon</span></button>
+          <div class="hint" id="poly-mask-hint" style="display:none">drag a point to reshape the outline · <b>double-click an edge to add a point</b>, double-click a point to remove it (min. 3) · drag inside to move the whole outline. It lives in the shape's own space, so warping the corner pins warps the outline with it. Open the Warp pane to move the corner pins again.</div>
+          <div class="row" style="gap:6px;margin-top:6px">
+            <button id="mask-reset-mask" style="flex:1" title="Put the polygon outline back to the shape's full quad"><svg class="bi" aria-hidden="true"><use href="#bi-arrow-counterclockwise"/></svg><span>Reset outline</span></button>
           </div>
-          <div class="field" id="poly-editmode-field" style="display:none"><label>edit</label>
-            <button id="poly-mode-warp" class="amber" title="Drag the four corner pins — distorts the shape and its mask together"><svg class="bi" aria-hidden="true"><use href="#bi-bounding-box"/></svg><span>Distort</span></button>
-            <button id="poly-mode-mask" title="Drag the mask outline — reshapes the silhouette without moving the shape"><svg class="bi" aria-hidden="true"><use href="#bi-pencil"/></svg><span>Mask</span></button></div>
-          <div class="row" style="gap:6px;margin-top:10px">
-            <button id="mask-reset-mask" style="flex:1" title="Put the mask outline back to the shape's full quad"><svg class="bi" aria-hidden="true"><use href="#bi-arrow-counterclockwise"/></svg><span>Reset mask</span></button>
-            <button id="mask-reset-distort" style="flex:1" title="Undo the corner-pin distortion, keeping the shape where it is"><svg class="bi" aria-hidden="true"><use href="#bi-arrow-counterclockwise"/></svg><span>Reset distortion</span></button>
-          </div>
-          <div class="hint">"Reset mask" clears the silhouette back to the full quad; "Reset distortion" straightens the corner pins without moving the shape. Both are spelled out here because the button on Shape settings follows whichever mode you're in.</div>
-          <div class="hint" id="poly-mask-hint" style="display:none">drag a point to reshape the silhouette · double-click an edge to add a point, a point to remove it (min. 3) · drag inside to move the whole mask · Esc back to Distort. The mask lives in the shape's own space, so distorting the corner pins warps the mask along with the content.</div>
           <div class="field" id="poly-feather-field" style="display:none;margin-top:10px"><label>feather</label>
             <input type="range" id="poly-feather" min="0" max="20" step="0.5" value="0">
             <span class="val" id="v-polyfeather">0 px</span></div>
@@ -1020,7 +1077,7 @@
         <div class="field"><label>trails</label>
           <input type="range" id="mf-trail" min="0" max="0.95" step="0.01" value="0">
           <span class="val" id="v-mftrail">0.00</span></div>
-        <div class="hint">trails fade the whole output frame rather than clearing it — the strongest setting on any shape wins</div>
+        <div class="hint">trails fade the whole output frame rather than clearing it — the strongest setting on any shape wins. For trails, echoes and stutter on this shape alone, use the Time pane.</div>
         <div class="field"><label>brightness</label>
           <input type="range" id="mf-brightness" min="0" max="2" step="0.01" value="1">
           <span class="val" id="v-mfbrightness">1.00</span></div>
@@ -1161,28 +1218,89 @@
       </div>
       </div>
 
-      <div id="content-effectors" class="drawer-content" style="display:none">
-      <div class="group" id="g-effectors">
-        <h2>Effectors</h2>
-        <div class="hint">a modulation matrix (3) — LFO/audio sources drive shape params via routes, saved with THIS canvas. The audio input device itself is shared across whichever canvas is open, not per-canvas. Step-sequencer sources aren't built yet.</div>
-        <div class="row" style="align-items:center">
-          <label style="flex:0 0 50px;font-size:12px;color:var(--dim)">tempo</label>
-          <input type="number" id="fx-tempo" min="1" max="400" step="1" style="max-width:64px">
-          <span style="font-size:12px;color:var(--dim)">bpm</span>
-          <button id="fx-tap-tempo" title="Tap in time, a few taps in a row, to set tempo">Tap</button>
+      <div id="content-time" class="drawer-content" style="display:none">
+      <div class="group" id="g-time">
+        <h2>Time</h2>
+        <div class="hint" id="time-empty">select a shape with content — a cutout has nothing to hold</div>
+        <div id="poly-time-block" class="stack" style="display:none">
+          <div class="field"><label>trails</label>
+            <input type="range" id="poly-time-trail" min="0" max="10" step="0.05" value="0">
+            <span class="val" id="v-polytimetrail">off</span></div>
+          <div class="field"><label>echoes</label>
+            <input type="range" id="poly-time-echoes" min="0" max="12" step="1" value="0">
+            <span class="val" id="v-polytimeechoes">off</span></div>
+          <div class="field" id="poly-time-gap-field"><label>echo gap</label>
+            <input type="range" id="poly-time-echo-gap" min="20" max="1000" step="10" value="150">
+            <span class="val" id="v-polytimegap">150 ms</span></div>
+          <div class="field" id="poly-time-decay-field"><label>echo fade</label>
+            <input type="range" id="poly-time-echo-decay" min="0.05" max="1" step="0.01" value="0.65">
+            <span class="val" id="v-polytimedecay">0.65</span></div>
+          <div class="field"><label>stutter</label>
+            <input type="range" id="poly-time-stutter" min="0" max="1000" step="10" value="0">
+            <span class="val" id="v-polytimestutter">off</span></div>
+          <div class="field" id="poly-time-jitter-field"><label>stagger</label>
+            <input type="range" id="poly-time-jitter" min="0" max="1" step="0.01" value="0">
+            <span class="val" id="v-polytimejitter">off</span></div>
+          <div class="field"><label>blend</label>
+            <select id="poly-time-blend">
+              <option value="lighten">lighten — brightest wins</option>
+              <option value="add">add — glows where they cross</option>
+              <option value="behind">behind — past under the present</option>
+              <option value="over">over — past over the present</option>
+            </select></div>
+          <div class="hint"><b>trails</b> smear motion and hold it: the number is how long, in seconds, a trail takes to fade. <b>echoes</b> freeze a copy of the shape every <i>gap</i>, each fainter than the last, so a swinging arm leaves a fan of held poses. <b>stutter</b> holds each frame for that long; <b>stagger</b> makes each hold a different length.</div>
+          <div class="hint">these run last, after the key and FX, so a keyed webcam echoes with its background still transparent — that's where <b>behind</b> and <b>over</b> come into their own. On unkeyed footage use <b>lighten</b> or <b>add</b>: bright movement on a dark background reads best.</div>
+          <div class="hint">every window keeps its own history, so each echo or trail costs that window memory — a full-screen shape with 12 echoes holds ~100MB per output.</div>
+          <div class="field" style="margin-top:10px"><label><b>keep</b> poses</label>
+            <input type="range" id="poly-time-keep-poses" min="0" max="24" step="1" value="0">
+            <span class="val" id="v-polytimekeepposes">off</span></div>
+          <div class="field" id="poly-time-keep-hold-field"><label>hold</label>
+            <input type="range" id="poly-time-keep-hold" min="0.5" max="30" step="0.5" value="4">
+            <span class="val" id="v-polytimekeephold">4.0 s</span></div>
+          <div class="field" id="poly-time-keep-fade-field"><label>fade out</label>
+            <input type="range" id="poly-time-keep-fade" min="0" max="10" step="0.1" value="1">
+            <span class="val" id="v-polytimekeepfade">1.0 s</span></div>
+          <div class="field" id="poly-time-keep-stack-field"><label>stack</label>
+            <input type="range" id="poly-time-keep-stack" min="1" max="4" step="1" value="3">
+            <span class="val" id="v-polytimekeepstack">3</span></div>
+          <div class="field" id="poly-time-keep-btns-field"><label></label>
+            <button id="poly-time-keep" title="Freeze this shape's last poses behind the live picture"><svg class="bi" aria-hidden="true"><use href="#bi-echo"/></svg><span>Keep</span></button>
+            <button id="poly-time-keep-clear" title="Drop this shape's keeps">Clear</button>
+            <span class="val" id="v-polytimekept"></span></div>
+          <div class="hint"><b>keep</b> freezes the last <i>poses</i> (one per echo gap) into a still picture behind the live one — press it just <i>after</i> the move. It holds, then fades; a hold at the far right stays until cleared. Pressing again stacks another, up to <i>stack</i>. <b>K</b> keeps every shape with poses set, <b>Shift+K</b> clears them all — or the Keep button in the header. Keeps aren't saved, and Stop clears them.</div>
+          <button id="poly-time-reset" title="Turn every time effect on this shape off"><svg class="bi" aria-hidden="true"><use href="#bi-arrow-counterclockwise"/></svg><span>Reset time</span></button>
         </div>
-        <div class="fx-subhead">Audio input</div>
+      </div>
+      </div>
+
+      <div id="content-audio" class="drawer-content" style="display:none">
+      <div class="group" id="g-audio">
+        <h2>Audio</h2>
         <div class="row">
-          <select id="audio-device" style="flex:1"></select>
+          <select id="audio-device"></select>
           <button id="audio-refresh" title="Request access / refresh devices"><svg class="bi" aria-hidden="true"><use href="#bi-arrow-clockwise"/></svg></button>
           <button id="audio-toggle"><svg class="bi" aria-hidden="true"><use href="#bi-play-fill"/></svg><span>Start</span></button>
         </div>
-        <div class="hint" id="audio-hint">click refresh and allow mic access, pick a device, then Start — "Audio: low/mid/high/master" are selectable directly as a route's source below, no source card needed</div>
+        <div class="hint" id="audio-hint">click refresh and allow mic access, pick a device, then Start. The bands below are available to every effector route ("Audio: low/mid/high/master", no source card needed) and the beat drives the visualisers. Shared by every canvas, not saved with one.</div>
         <div class="row" style="gap:6px">
           <div style="flex:1"><div class="hint" style="margin:0">low</div><div class="fx-meter"><div class="fx-meter-fill-uni" id="audio-meter-low"></div></div></div>
           <div style="flex:1"><div class="hint" style="margin:0">mid</div><div class="fx-meter"><div class="fx-meter-fill-uni" id="audio-meter-mid"></div></div></div>
           <div style="flex:1"><div class="hint" style="margin:0">high</div><div class="fx-meter"><div class="fx-meter-fill-uni" id="audio-meter-high"></div></div></div>
           <div style="flex:1"><div class="hint" style="margin:0">master</div><div class="fx-meter"><div class="fx-meter-fill-uni" id="audio-meter-master"></div></div></div>
+          <div style="flex:1"><div class="hint" style="margin:0">beat</div><div class="fx-meter"><div class="fx-meter-fill-uni" id="audio-meter-beat"></div></div></div>
+        </div>
+      </div>
+      </div>
+
+      <div id="content-effectors" class="drawer-content" style="display:none">
+      <div class="group" id="g-effectors">
+        <h2>Effectors</h2>
+        <div class="hint">a modulation matrix (3) — LFO/audio sources drive shape params via routes, saved with THIS canvas. The mic and its band meters are in the Audio pane. Step-sequencer sources aren't built yet.</div>
+        <div class="row" style="align-items:center">
+          <label style="flex:0 0 50px;font-size:12px;color:var(--dim)">tempo</label>
+          <input type="number" id="fx-tempo" min="1" max="400" step="1" style="max-width:64px">
+          <span style="font-size:12px;color:var(--dim)">bpm</span>
+          <button id="fx-tap-tempo" title="Tap in time, a few taps in a row, to set tempo">Tap</button>
         </div>
         <div class="fx-subhead">Sources <button id="fx-source-add" title="Add a source">+ add</button></div>
         <div id="fx-source-list" style="display:flex;flex-direction:column;gap:10px"></div>
@@ -1413,6 +1531,7 @@ function _wsMessage(e){
     paintState(m.state);
     _lastComposite = m.composite || [];
     paintCanvasEditor();
+    updateKeepIndicators();
     updatePolyControlsGate();
     $("renderhost-dot").classList.toggle("on", !!m.renderhost_connected);
   }
@@ -1454,6 +1573,8 @@ function paintState(s){
     $("diag-enabled-toggle").checked = s.diagnostics_enabled;
   }
   updateDisableButtons(s);
+  $("toggle-checker").classList.toggle("amber", !!s.checker);
+  $("warp-checker").classList.toggle("amber", !!s.checker);
   if (typeof s.frozen === "boolean") {
     $("canvas-freeze-btn").classList.toggle("amber", s.frozen);
   }
@@ -1685,6 +1806,69 @@ function applyHomography(H, gx, gy){
   const Y = H.d*u + H.e*v + H.f;
   return W ? [X/W, Y/W] : [X, Y];
 }
+// Grid warp (projection mapping) — PolygonSpec.warp_grid: {cols, rows,
+// offsets: [[du, dv], ...]}, row-major from the top-left, OFFSETS in the
+// shape's own unit square (u right, v down — clip_points' space). The
+// content's point (u, v) lands at the corner-pin homography of
+// (u, v) + D(u, v), where D interpolates the offsets with a Catmull-Rom
+// surface: smooth through every control point, so a pulled point reads as a
+// curve rather than a fold. The four corner nodes stay at zero — the corner
+// pins are those. Duplicated in index.html and output.html; keep identical.
+let _curGrid = null;      // the grid of the shape being drawn; set per shape
+function activeGrid(g){
+  return (g && g.cols >= 2 && g.rows >= 2 && Array.isArray(g.offsets)
+          && g.offsets.length === g.cols * g.rows && g.offsets.some(o => o[0] || o[1])) ? g : null;
+}
+function _crWeights(t){
+  const t2 = t * t, t3 = t2 * t;
+  return [(-t3 + 2 * t2 - t) / 2, (3 * t3 - 5 * t2 + 2) / 2, (-3 * t3 + 4 * t2 + t) / 2, (t3 - t2) / 2];
+}
+function warpOffset(g, u, v){
+  const fx = Math.max(0, Math.min(1, u)) * (g.cols - 1), fy = Math.max(0, Math.min(1, v)) * (g.rows - 1);
+  const ix = Math.min(g.cols - 2, Math.floor(fx)), iy = Math.min(g.rows - 2, Math.floor(fy));
+  const wx = _crWeights(fx - ix), wy = _crWeights(fy - iy);
+  let du = 0, dv = 0;
+  for (let j = 0; j < 4; j++){
+    const yy = Math.max(0, Math.min(g.rows - 1, iy - 1 + j));
+    for (let i = 0; i < 4; i++){
+      const xx = Math.max(0, Math.min(g.cols - 1, ix - 1 + i));
+      const o = g.offsets[yy * g.cols + xx], w = wx[i] * wy[j];
+      du += o[0] * w; dv += o[1] * w;
+    }
+  }
+  return [du, dv];
+}
+// [-1,1] shape coords (+y up) -> warped [-1,1] canvas coords. With no grid
+// this is exactly applyHomography, so unwarped shapes are untouched.
+function warpedPoint(H, g, gx, gy){
+  if (!g) return applyHomography(H, gx, gy);
+  const u = (gx + 1) / 2, v = (1 - gy) / 2;
+  const [du, dv] = warpOffset(g, u, v);
+  return applyHomography(H, (u + du) * 2 - 1, 1 - (v + dv) * 2);
+}
+// The warped outline, sampled along its edges — a bounding hull for culling,
+// since a pulled edge point can push content past the corner pins.
+function warpHull(H, g, perEdge = 8){
+  const pts = [];
+  for (let k = 0; k < perEdge; k++){
+    const t = k / perEdge;
+    pts.push(warpedPoint(H, g, t * 2 - 1, 1), warpedPoint(H, g, 1, 1 - t * 2),
+             warpedPoint(H, g, 1 - t * 2, -1), warpedPoint(H, g, -1, t * 2 - 1));
+  }
+  return pts;
+}
+// A grid of a new size, sampled from the old one, so changing 3x3 -> 5x5
+// keeps the bend you've already made instead of throwing it away.
+function resampleGrid(old, cols, rows){
+  const offsets = [];
+  for (let j = 0; j < rows; j++){
+    for (let i = 0; i < cols; i++){
+      const corner = (i === 0 || i === cols - 1) && (j === 0 || j === rows - 1);
+      offsets.push(corner || !old ? [0, 0] : warpOffset(old, i / (cols - 1), j / (rows - 1)));
+    }
+  }
+  return {cols, rows, offsets};
+}
 // normToPx/pxToNorm map normalized [-1,1] generator space to/from screen
 // pixels within a `rect` (the letterboxed "artboard" — see getEditorRect) —
 // NOT the full #cv-edit widget, which is generally larger/differently
@@ -1744,7 +1928,7 @@ function polygonBBoxPx(corners, rect){
 // `uniform` (44) keeps a preset's own proportions instead of stretching it
 // to the quad's bounding box — the smaller half-axis is used for both, so a
 // circle really is round on a 2:1 shape rather than an ellipse.
-function clipShapePath(ctx, shape, cx, cy, rx, ry, uniform){
+function clipShapePath(ctx, shape, cx, cy, rx, ry, uniform, sides = 6){
   if (uniform){ const r = Math.min(rx, ry); rx = r; ry = r; }
   ctx.beginPath();
   if (shape === "circle") {
@@ -1753,6 +1937,18 @@ function clipShapePath(ctx, shape, cx, cy, rx, ry, uniform){
     ctx.rect(cx-rx, cy-ry, rx*2, ry*2);
   } else if (shape === "triangle") {
     ctx.moveTo(cx, cy-ry); ctx.lineTo(cx+rx, cy+ry); ctx.lineTo(cx-rx, cy+ry); ctx.closePath();
+  } else if (shape === "ngon") {
+    // A regular N-gon (3-12 sides) with a flat bottom edge — vertex k at
+    // 90deg + (k + 0.5) * 360/n, y down — so 3 is a triangle point-up, 4 an
+    // upright square, 6 a flat-topped hexagon. Inscribed in the same ellipse
+    // as the circle preset, so Circle and N-gon line up as you switch.
+    const n = Math.max(3, Math.min(12, sides | 0));
+    for (let k = 0; k < n; k++){
+      const a = Math.PI / 2 + (k + 0.5) * (2 * Math.PI / n);
+      const x = cx + rx * Math.cos(a), y = cy + ry * Math.sin(a);
+      k === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.closePath();
   } else if (shape === "hexagon") {
     for (let i=0;i<6;i++){
       const a = -Math.PI/2 + i*Math.PI/3;
@@ -1769,7 +1965,7 @@ function clipShapePath(ctx, shape, cx, cy, rx, ry, uniform){
 // with the content as one object. (A preset clip_shape is bbox-based
 // instead and deliberately stays that way — a circle clip stays circular
 // however hard the quad is distorted.) See PolygonSpec.clip_points.
-const CLIP_PRESETS = ["circle", "hexagon", "triangle", "square"];
+const CLIP_PRESETS = ["circle", "ngon", "hexagon", "triangle", "square"];
 const DEFAULT_CLIP_POINTS = [[0,0],[1,0],[1,1],[0,1]];
 function polyClipPoints(poly){
   const pts = poly.clip_points;
@@ -1783,15 +1979,18 @@ function hasCustomMask(poly){
 }
 // One UV point -> screen px, through the quad. applyHomography takes
 // normalized [-1,1], so convert; it converts straight back internally.
-function maskPointPx(u, v, H, rect){
-  const [nx, ny] = applyHomography(H, u*2-1, 1-v*2);
+// `grid` (optional) bends the point with a grid warp, so the outline follows
+// the content it masks.
+function maskPointPx(u, v, H, rect, grid = null){
+  const [nx, ny] = warpedPoint(H, grid, u*2-1, 1-v*2);
   return normToPx(nx, ny, rect);
 }
 function customMaskPath(ctx, poly, corners, rect, xform){
   const H = homography(corners);
   ctx.beginPath();
+  const grid = activeGrid(poly.warp_grid);
   polyClipPoints(poly).forEach((p, i) => {
-    let [px, py] = maskPointPx(p[0], p[1], H, rect);
+    let [px, py] = maskPointPx(p[0], p[1], H, rect, grid);
     if (xform) [px, py] = xform(px, py);
     i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
   });
@@ -2152,6 +2351,334 @@ function applyKaleidoscope(buf, segments, pts, bx, by, bw, bh){
   }
   g.restore();
 }
+// Time effects — stutter, echo, trails (see canvases.py's time_*). The one
+// STATEFUL stage of the draw path: each window keeps a short history of a
+// shape's FINISHED pixels (after key, FX, kaleidoscope and feather) and
+// composites the past back in, so a keyed dancer echoes as a keyed dancer,
+// transparency intact. Identical in index.html and output.html; only the
+// caller's coordinate signature differs.
+//
+// History is kept in DEVICE pixels, cropped to the shape's bbox, so it costs
+// one drawImage per echo — no re-warp, no mesh, which also keeps per-echo
+// alpha away from the warp mesh's double-compositing skirts. The catch is
+// that history is only valid while device space stays put: a resize, an
+// editor zoom/pan or an output viewport change resets it (timeFrameBegin).
+//
+// Stutter and echo run off the WALL clock (Date.now), not a per-window one,
+// so every window on this machine holds and snapshots on the same instants
+// and a shape spanning two outputs stutters in step. Trails are continuous,
+// so they run off each window's own frame time and are frame-rate
+// independent, but each window accumulates its own.
+//
+// Cost per shape: stutter is one bbox copy per hold; echo one bbox copy per
+// gap plus one drawImage per echo per frame; trails one filtered draw of
+// the trail's region every few frames plus one draw per frame; a keep one
+// merge when it lands, then one drawImage per frame. Memory is a retained
+// bbox canvas per echo or keep pose, one per kept picture, plus two
+// full-frame canvases for a trail, PER WINDOW — which is why canvases.py
+// caps echoes, poses and the keep stack.
+const TIME_BLEND_OP = {behind: "source-over", over: "source-over", lighten: "lighten", add: "lighter"};
+const _timeState = new Map();             // shape id -> its history
+const _timeSeen = new Set();              // ids drawn this frame; the rest are dropped
+let _timeSig = null;
+const getTimeCanvas = makeBufferGetter();
+function timeNum(v, lo, hi, d){ v = +v; return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; }
+function timeParams(l){
+  if (!l || l.source_type === "knockout") return null;
+  const stutter = timeNum(l.time_stutter, 0, 2000, 0);
+  const echoes = timeNum(l.time_echoes, 0, 12, 0) | 0;
+  const trail = timeNum(l.time_trail, 0, 10, 0);
+  const poses = timeNum(l.time_keep_poses, 0, 24, 0) | 0;
+  const keeps = Array.isArray(l.time_keeps) ? l.time_keeps.filter(Number.isFinite) : [];
+  if (stutter < 1 && !echoes && trail <= 0 && !poses && !keeps.length) return null;
+  return {
+    stutter: stutter >= 1 ? stutter : 0,
+    jitter: timeNum(l.time_stutter_jitter, 0, 1, 0),
+    echoes, gap: timeNum(l.time_echo_gap, 20, 2000, 150),
+    decay: timeNum(l.time_echo_decay, 0, 1, 0.65),
+    trail, blend: TIME_BLEND_OP[l.time_blend] ? l.time_blend : "lighten",
+    poses, keeps,
+    keepHold: timeNum(l.time_keep_hold, 0.5, 30, 4), keepFade: timeNum(l.time_keep_fade, 0, 10, 1),
+  };
+}
+function timeFxActive(l){ return !!timeParams(l); }
+// Call once per paint, before any shape. `sig` names the device-space mapping
+// (size, zoom/pan, viewport): when it changes, every stored position is wrong.
+function timeFrameBegin(sig){
+  if (sig !== _timeSig){ _timeState.clear(); _timeSig = sig; }
+  _timeSeen.clear();
+}
+// And once after the last shape: a shape that wasn't drawn (deleted, time
+// effects turned off, stopped, culled) releases its canvases now rather than
+// holding up to ~100MB of history for nothing.
+function timeFrameEnd(){
+  for (const id of [..._timeState.keys()]) if (!_timeSeen.has(id)) _timeState.delete(id);
+}
+// Deterministic per-shape random in [0,1), so a jittered stutter makes the
+// same choices in every window.
+function timeHash(id, k){
+  let h = (2166136261 ^ (k | 0)) >>> 0;
+  const s = String(id);
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  h = Math.imul(h ^ (h >>> 15), 2246822507);
+  h ^= h >>> 13;
+  return (h >>> 0) / 4294967296;
+}
+// Which hold the wall clock is in. Period P splits time into segments; with
+// jitter j, segment k refreshes at k*P + j*P*hash(k) rather than at k*P, so
+// consecutive holds run anywhere from P(1-j) to P(1+j) — staggered, yet
+// still one refresh per period on average.
+function stutterEpoch(id, t, P, j){
+  const k = Math.floor(t / P);
+  if (j <= 0) return k;
+  return (t - k * P) >= j * P * timeHash(id, k) ? k : k - 1;
+}
+// A piece of picture: canvas `c`, source rect at (sx,sy), landing at (x,y).
+function timePiece(c, sx, sy, x, y, w, h){ return {c, sx, sy, x, y, w, h}; }
+function timeDrawPiece(g, p){ g.drawImage(p.c, p.sx, p.sy, p.w, p.h, p.x, p.y, p.w, p.h); }
+// Copies a piece into a retained canvas, reusing `slot`'s canvas if given.
+function timeSnap(slot, p){
+  const s = slot || {};
+  if (!s.c){ s.c = document.createElement("canvas"); s.c.ctx = s.c.getContext("2d"); }
+  if (s.c.width !== p.w || s.c.height !== p.h){ s.c.width = p.w; s.c.height = p.h; }
+  const g = s.c.ctx;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalAlpha = 1; g.filter = "none";
+  g.globalCompositeOperation = "copy";
+  g.drawImage(p.c, p.sx, p.sy, p.w, p.h, 0, 0, p.w, p.h);
+  s.sx = 0; s.sy = 0; s.x = p.x; s.y = p.y; s.w = p.w; s.h = p.h;
+  return s;
+}
+function timeUnion(boxes, W, H){
+  let x0 = W, y0 = H, x1 = 0, y1 = 0;
+  boxes.forEach(b => {
+    x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y);
+    x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h);
+  });
+  x0 = Math.max(0, x0); y0 = Math.max(0, y0);
+  x1 = Math.min(W, x1); y1 = Math.min(H, y1);
+  return {x: x0, y: y0, w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0)};
+}
+// The trail fade. Fading by multiplying alpha (destination-out, or a plain
+// feFuncA slope) never finishes on an 8-bit canvas: once round(a*keep) == a
+// — every alpha below 0.5/(1-keep) levels — the pixel is stuck for good,
+// and a projector in a dark room shows those ghosts. So the fade is a lookup
+// table, min(a*keep, a - 0.6/255): multiplicative where rounding can resolve
+// it, a guaranteed one-level step where it can't. Chromium runs
+// feComponentTransfer as a 256-entry LUT, so the table is sampled at exactly
+// the 256 levels, or interpolation between coarser samples would bring the
+// stuck values back.
+//
+// It is also applied in fixed steps of TIME_FADE_STEP rather than every
+// frame: a long trail's per-frame keep is ~0.995, and with that the
+// guaranteed one-level step would take over below ~half alpha and cut the
+// trail short. Stepping 4% at a time keeps the tail; at 60fps a 1s trail
+// steps every frame and a 10s trail every ~6th, with no visible stepping.
+const TIME_FADE_STEP = 0.96;
+let _timeFadeEl = null, _timeFadeN = -1;
+const _timeFadeTables = new Map();
+function timeFadeFilter(n){
+  if (!_timeFadeEl){
+    const host = document.createElement("div");
+    host.style.cssText = "position:absolute;width:0;height:0;overflow:hidden";
+    host.innerHTML = `<svg width="0" height="0" aria-hidden="true"><defs>
+      <filter id="ls-time-fade" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">
+        <feComponentTransfer><feFuncA id="ls-time-fade-a" type="table"/></feComponentTransfer>
+      </filter></defs></svg>`;
+    document.body.appendChild(host);
+    _timeFadeEl = host.querySelector("#ls-time-fade-a");
+  }
+  if (n !== _timeFadeN){
+    let t = _timeFadeTables.get(n);
+    if (!t){
+      const keep = Math.pow(TIME_FADE_STEP, n), vals = [];
+      for (let i = 0; i < 256; i++){
+        const a = i / 255;
+        vals.push(Math.max(0, Math.min(a * keep, a - 0.6 / 255)).toFixed(5));
+      }
+      t = vals.join(" ");
+      _timeFadeTables.set(n, t);
+    }
+    // tableValues, NOT values (see configureFxFilter).
+    _timeFadeEl.setAttribute("tableValues", t);
+    _timeFadeN = n;
+  }
+  return "url(#ls-time-fade)";
+}
+// One keep: the last `poses` snapshots taken in or before the press's gap
+// period, merged into a single picture, newest at full opacity and the
+// oldest at the echo fade, linearly between. Linear rather than the live
+// echoes' decay^k: at decay^k a fan of 15 would be invisible past the fifth
+// pose, and a kept fan is meant to be seen whole. Poses merge with lighten
+// for add too — the parts that don't move overlap in every pose, and adding
+// 15 of them burns straight to white. Null when this window has no history
+// from before the press (it opened after, or its view was reset).
+function timeMergeKeep(ring, p, t, W, H){
+  const last = Math.floor(t / p.gap);
+  const poses = ring.filter(s => s.ep <= last).slice(0, p.poses);
+  if (!poses.length) return null;
+  const r = timeUnion(poses, W, H);
+  if (r.w <= 0 || r.h <= 0) return null;
+  const c = document.createElement("canvas");
+  c.width = r.w; c.height = r.h;
+  const g = c.getContext("2d");
+  g.globalCompositeOperation = (p.blend === "lighten" || p.blend === "add") ? "lighten" : "source-over";
+  const n = poses.length;
+  for (let i = n - 1; i >= 0; i--){            // oldest first, newest on top
+    const s = poses[i];
+    g.globalAlpha = n > 1 ? 1 - (1 - p.decay) * i / (n - 1) : 1;
+    g.drawImage(s.c, 0, 0, s.w, s.h, s.x - r.x, s.y - r.y, s.w, s.h);
+  }
+  return timePiece(c, 0, 0, r.x, r.y, r.w, r.h);
+}
+// Draws the shape's finished side buffer onto `dst`, through its time
+// effects. Replaces the caller's blit: the caller unwinds the buffer's clip
+// (openBuffer's save) first, because echoes and trails reach outside the
+// shape's CURRENT bbox — that is the point of them.
+function applyTimeFx(dst, buf, l, bx, by, bw, bh){
+  const p = timeParams(l);
+  const W = buf.width, H = buf.height;
+  _timeSeen.add(l.id);
+  let st = _timeState.get(l.id);
+  if (!st){
+    st = {held: null, heldEp: null, ring: [], echoEp: null,
+          trail: null, spare: null, boxes: [], lastT: 0, fadeAcc: 0};
+    _timeState.set(l.id, st);
+  }
+  const wall = Date.now(), now = performance.now();
+  // 1. Stutter: freeze the picture between refreshes. Holds the shape's
+  // position too, since the history is device pixels — an effector-driven
+  // shape steps rather than glides, which is what a stutter should do.
+  let cur = timePiece(buf, bx, by, bx, by, bw, bh);
+  if (p.stutter > 0){
+    const ep = stutterEpoch(l.id, wall, p.stutter, p.jitter);
+    if (!st.held || ep !== st.heldEp){ st.held = timeSnap(st.held, cur); st.heldEp = ep; }
+    cur = st.held;
+  } else st.held = null;
+  // 2. Echo: one snapshot per gap, newest first; the oldest canvas is
+  // recycled for the next one. Snapshots of the stuttered picture, so a
+  // stutter plus echoes reads as a strobe. The same history feeds keeps, so
+  // it runs as deep as whichever wants more — plus two spare, so a window
+  // that hears about a keep up to two gaps late still has every pose taken
+  // before the press. Each snapshot is tagged with its gap period (`ep`),
+  // which is what makes the poses a keep picks the same in every window.
+  const depth = Math.max(p.echoes, p.poses ? p.poses + 2 : 0);
+  if (depth > 0){
+    const ep = Math.floor(wall / p.gap);
+    if (ep !== st.echoEp){
+      st.echoEp = ep;
+      const slot = st.ring.length >= depth ? st.ring.pop() : null;
+      const snap = timeSnap(slot, cur);
+      snap.ep = ep;
+      st.ring.unshift(snap);
+    }
+    if (st.ring.length > depth) st.ring.length = depth;
+  } else st.ring.length = 0;
+  const live = st.ring.slice(0, p.echoes);
+  // 2b. Keeps: each press (a wall-clock stamp from the server, see
+  // composite.py's time_keep) is merged ONCE, into one picture, the first
+  // time this window sees it — so a fan of 24 poses costs one drawImage a
+  // frame, and stacked keeps cost one each. Merged pictures are dropped as
+  // soon as the server stops listing their stamp (expired or cleared).
+  if (!st.kept) st.kept = new Map();
+  for (const t of [...st.kept.keys()]) if (!p.keeps.includes(t)) st.kept.delete(t);
+  const kept = [];
+  [...p.keeps].sort((a, b) => a - b).forEach(t => {
+    if (!st.kept.has(t)) st.kept.set(t, timeMergeKeep(st.ring, p, t, W, H));
+    const k = st.kept.get(t);
+    if (!k) return;
+    // The envelope is plain draw opacity, so a fading keep can't leave the
+    // 8-bit ghosts a destructive fade would (see timeFadeFilter).
+    const age = wall - t, holdMs = p.keepHold >= 30 ? Infinity : p.keepHold * 1000;
+    const a = age <= holdMs ? 1 : p.keepFade > 0 ? 1 - (age - holdMs) / (p.keepFade * 1000) : 0;
+    if (a > 0.004) kept.push({piece: k, alpha: Math.min(1, a)});
+  });
+  // 3. Trails: a persistent full-frame buffer per shape, faded and drawn
+  // into. For lighten/add it keeps the brightest of past and present (peak
+  // hold) — over opaque footage a plain "over" would simply overwrite itself
+  // and show nothing. Work is clipped to where the trail can still have
+  // anything: the union of the shape's bboxes over its fade time.
+  let base = cur;
+  if (p.trail > 0){
+    if (!st.trail || st.trail.width !== W || st.trail.height !== H){
+      const mk = () => { const c = document.createElement("canvas"); c.width = W; c.height = H; c.ctx = c.getContext("2d"); return c; };
+      st.trail = mk(); st.spare = mk(); st.boxes = []; st.lastT = now; st.fadeAcc = 0;
+    }
+    const dt = Math.min(250, Math.max(0, now - st.lastT));
+    st.lastT = now;
+    // Time per fade step: TIME_FADE_STEP^steps reaches 5% at `trail` s.
+    const stepMs = (p.trail * 1000) * Math.log(TIME_FADE_STEP) / Math.log(0.05);
+    st.fadeAcc += dt;
+    const steps = Math.min(40, Math.floor(st.fadeAcc / stepMs));
+    st.fadeAcc -= steps * stepMs;
+    if (steps >= 40) st.fadeAcc = 0;
+    const life = p.trail * 1500 + 250;   // 5% at 1x, gone well before 1.5x
+    st.boxes = st.boxes.filter(b => now - b.t < life);
+    st.boxes.push({x: cur.x, y: cur.y, w: cur.w, h: cur.h, t: now});
+    const r = timeUnion(st.boxes, W, H);
+    const op = (p.blend === "lighten" || p.blend === "add") ? "lighten" : "source-over";
+    if (steps > 0){
+      // Ping-pong: fade the old trail INTO the spare, then swap. A full
+      // clear first, because the spare still holds whatever was outside the
+      // region two frames ago, and that would reappear if the region grew
+      // back over it.
+      const a = st.trail, b = st.spare, g = b.ctx;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; g.filter = "none";
+      g.clearRect(0, 0, W, H);
+      g.save();
+      // Bounding the clip is what bounds the filter's own layer (see openBuffer).
+      g.beginPath(); g.rect(r.x, r.y, r.w, r.h); g.clip();
+      g.filter = timeFadeFilter(steps);
+      g.drawImage(a, 0, 0);
+      g.restore();
+      st.trail = b; st.spare = a;
+    }
+    const g = st.trail.ctx;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1; g.filter = "none";
+    g.globalCompositeOperation = op;
+    timeDrawPiece(g, cur);
+    g.globalCompositeOperation = "source-over";
+    base = timePiece(st.trail, r.x, r.y, r.x, r.y, r.w, r.h);
+  } else if (st.trail){ st.trail = st.spare = null; st.boxes = []; }
+  dst.save();
+  dst.setTransform(1, 0, 0, 1, 0, 0);
+  dst.globalCompositeOperation = "source-over";
+  dst.globalAlpha = 1; dst.filter = "none";
+  if (!live.length && !kept.length){
+    // Stutter and/or trail only: nothing to blend, straight onto the surface.
+    timeDrawPiece(dst, base);
+    dst.restore();
+    return;
+  }
+  // Echoes need their own buffer: lighten/add must combine the shape with
+  // ITS OWN past, not with whatever other shapes lie underneath.
+  const r = timeUnion([base, ...live, ...kept.map(k => k.piece)], W, H);
+  if (r.w <= 0 || r.h <= 0){ dst.restore(); return; }
+  const T = getTimeCanvas(W, H), g = T.ctx;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalAlpha = 1; g.filter = "none"; g.globalCompositeOperation = "source-over";
+  g.clearRect(r.x, r.y, r.w, r.h);
+  // The past, under-to-over: kept fans (oldest press first), then the live
+  // echoes, oldest first so newer ones land on top.
+  const drawPast = op => {
+    g.globalCompositeOperation = op;
+    kept.forEach(k => { g.globalAlpha = k.alpha; timeDrawPiece(g, k.piece); });
+    for (let k = live.length; k >= 1; k--){
+      const a = Math.pow(p.decay, k);
+      if (a < 0.004) continue;
+      g.globalAlpha = a;
+      timeDrawPiece(g, live[k - 1]);
+    }
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = "source-over";
+  };
+  if (p.blend === "behind"){ drawPast("source-over"); timeDrawPiece(g, base); }
+  else { timeDrawPiece(g, base); drawPast(TIME_BLEND_OP[p.blend]); }
+  dst.drawImage(T, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
+  dst.restore();
+}
 function fxPixelDevicePx(p, rect){
   const v = fxNum(p.fx_pixelate, 64);
   if (v < 1) return 0;
@@ -2184,7 +2711,7 @@ function polyClipPath(ctx, poly, corners, rect){
   if (hasCustomMask(poly)){ customMaskPath(ctx, poly, corners, rect); return; }
   const {cx, cy, rx, ry} = polygonBBoxPx(corners, rect);
   const s = poly.clip_scale ?? 1;
-  clipShapePath(ctx, poly.clip_shape, cx, cy, rx*s, ry*s, !!poly.clip_uniform);
+  clipShapePath(ctx, poly.clip_shape, cx, cy, rx*s, ry*s, !!poly.clip_uniform, poly.clip_sides);
 }
 
 // Builds the ctx.filter string from a poly/layer's overrides (2) — shared
@@ -2772,7 +3299,8 @@ function drawMediaWarped(ctx, rect, H, corners, img, iw, ih, opacity, fitMode, c
   ctx.globalAlpha = opacity;
   const srcX = gx => foldFraction((mirrorX ? -gx : gx)*0.5+0.5, mxPoint)*iw;
   const srcY = gy => foldFraction(0.5-(mirrorY ? -gy : gy)*0.5, myPoint)*ih;
-  if (isParallelogram(corners)){
+  // A grid warp is never one affine, so it always takes the mesh.
+  if (!_curGrid && isParallelogram(corners)){
     const uv = [[-1,1],[1,1],[-1,-1]];   // TL, TR, BL — a parallelogram's 4th corner is implied by the other 3
     const s = uv.map(([gx,gy]) => [srcX(gx), srcY(gy)]);
     const d = uv.map(([gx,gy]) => {
@@ -2792,7 +3320,10 @@ function drawMediaWarped(ctx, rect, H, corners, img, iw, ih, opacity, fitMode, c
     ctx.restore();
     return;
   }
-  const N = MEDIA_WARP_GRID;
+  // 12x12 under a grid warp: a curved bend needs more facets than a
+  // homography, which 6x6 approximates well. (Costs 4x the draw calls, for
+  // grid-warped shapes only.)
+  const N = _curGrid ? 12 : MEDIA_WARP_GRID;
   const dst = [], src = [];
   for (let j=0;j<=N;j++){
     const drow = [], srow = [];
@@ -2800,7 +3331,7 @@ function drawMediaWarped(ctx, rect, H, corners, img, iw, ih, opacity, fitMode, c
       const gx = (i/N)*2-1, gy = 1-(j/N)*2;
       srow.push([srcX(gx), srcY(gy)]);
       const [fgx,fgy] = fitPoint(gx, gy, fitMode, ca, qa);
-      const [wx,wy] = applyHomography(H, fgx, fgy);
+      const [wx,wy] = warpedPoint(H, _curGrid, fgx, fgy);
       drow.push(normToPx(wx, wy, rect));
     }
     dst.push(drow); src.push(srow);
@@ -2890,11 +3421,18 @@ function drawPolyMedia(ctx, poly, corners, rect, opacity, layer){
 // while a webcam shape exists, same as any other app actually using the
 // camera live — unavoidable, that's what "live" means.
 const _webcamStreams = new Map();   // deviceId||"__default__" -> {video, ready, frameCanvas, frameCtx}
+// A failed open is retried, not cached forever: the first attempt often
+// fails for reasons that clear up by themselves — a permission prompt not
+// yet answered (or answered in another window), a camera another app was
+// holding, one plugged in after load — and a dead entry left the shape blank
+// until a reload. Same for a camera that drops out mid-show (its track ends).
+const WEBCAM_RETRY_MS = 3000;
 function getWebcamStream(deviceId){
   const key = deviceId || "__default__";
   let s = _webcamStreams.get(key);
-  if (s) return s;
-  s = {video: null, ready: false, frameCanvas: null, frameCtx: null};
+  if (s && !(s.failedAt && performance.now() - s.failedAt > WEBCAM_RETRY_MS)) return s;
+  const firstTry = !s;
+  s = {video: null, ready: false, frameCanvas: null, frameCtx: null, failedAt: 0};
   _webcamStreams.set(key, s);
   // `ideal`, not `exact`: Chrome hands out a different deviceId for the same
   // camera in every browser PROFILE, so an id saved from one (your everyday
@@ -2903,14 +3441,39 @@ function getWebcamStream(deviceId){
   // `ideal` it uses that camera when it's there and the default one when not.
   const constraints = {video: deviceId ? {deviceId: {ideal: deviceId}} : true, audio: false};
   navigator.mediaDevices.getUserMedia(constraints).then(stream => {
+    // superseded by a retry while this request sat on an unanswered prompt
+    if (_webcamStreams.get(key) !== s){ stream.getTracks().forEach(t => t.stop()); return; }
     const video = document.createElement("video");
     video.muted = true; video.playsInline = true; video.srcObject = stream;
     video.addEventListener("loadeddata", () => { s.ready = true; }, {once: true});
     video.play().catch(() => {});
     s.video = video;
-  }).catch(e => { console.warn(`[lightsaber] webcam stream ${key}: ${e.message || e}`); });
+    stream.getVideoTracks().forEach(t => t.addEventListener("ended", () => {
+      console.warn(`[lightsaber] webcam ${key} stopped — reopening`);
+      s.ready = false; s.failedAt = performance.now();
+    }));
+  }).catch(e => {
+    // A refusal waits for the permission to change instead of the timer:
+    // re-asking every 3s re-prompts after each dismissal, and Chrome blocks
+    // the site outright after a few of those.
+    s.failedAt = e.name === "NotAllowedError" ? Infinity : performance.now();
+    // once per camera, not every retry
+    if (firstTry) console.warn(`[lightsaber] webcam stream ${key}: ${e.message || e} — retrying every ${WEBCAM_RETRY_MS / 1000}s`);
+  });
   return s;
 }
+// Reopen every camera that isn't showing — called when camera permission
+// changes (granted in the editor, say, while this window sat waiting). Not
+// only the failed ones: a request still waiting on a prompt nobody will
+// answer (one on the projector, behind fullscreen) never fails, it just
+// hangs, and granting the permission elsewhere doesn't resolve it.
+function retryFailedWebcams(){
+  for (const s of _webcamStreams.values()) if (!s.ready) s.failedAt = -Infinity;
+}
+try {
+  navigator.permissions.query({name: "camera"})
+    .then(st => { st.onchange = retryFailedWebcams; }).catch(() => {});
+} catch (e) {}
 function getWebcamFrame(s){
   const vw = s.video.videoWidth || 1, vh = s.video.videoHeight || 1;
   if (!s.frameCanvas){ s.frameCanvas = document.createElement("canvas"); s.frameCtx = s.frameCanvas.getContext("2d"); }
@@ -2976,6 +3539,93 @@ function getTextFrame(poly){
   lines.forEach((line, i) => ctx.fillText(line, W/2, startY + i*lineH));
   return c;
 }
+// Checkerboard mapping aid (state.checker) — every content shape draws as a
+// checkerboard warped through its own corner-pin instead of its content, so
+// the shape and its distortion are visible on the actual surface while
+// mapping. Duplicated in index.html and output.html like the other draw
+// helpers; keep the two copies identical.
+//
+// The pattern is laid out in the shape's OWN unit square, with the column
+// count chosen from its on-screen aspect so cells read as squares when the
+// shape is undistorted — any warp then shows as cells going out of square.
+// Each shape gets its own hue (from its id, so it's stable) so overlapping
+// layers can be told apart on the wall; a border, a centre cross, a marker
+// in the top-left corner (to catch a flipped or rotated shape) and the
+// shape's name complete it. Opaque, so the warp mesh's overlap skirts can't
+// show through it.
+const CHECKER_TYPES = new Set(["media", "webcam", "text", "visual"]);
+const _checkerFrames = new Map();
+function checkerHue(id){
+  let h = 0;
+  for (const ch of String(id || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return h % 360;
+}
+function checkerGrid(qa){
+  const rows = 6;
+  return [Math.max(2, Math.min(32, Math.round(rows * (qa || 1)))), rows];
+}
+function checkerFrame(id, label, cols, rows){
+  const key = `${id}|${label}|${cols}x${rows}`;
+  let c = _checkerFrames.get(key);
+  if (c) return c;
+  if (_checkerFrames.size > 64) _checkerFrames.clear();   // dragging mints new grid sizes
+  c = document.createElement("canvas");
+  const W = 1024, H = Math.max(64, Math.round(W * rows / cols));
+  c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  const hue = checkerHue(id), cw = W / cols, ch = H / rows;
+  for (let j = 0; j < rows; j++){
+    for (let i = 0; i < cols; i++){
+      g.fillStyle = (i + j) % 2 ? `hsl(${hue},75%,40%)` : "#f0f0f0";
+      g.fillRect(Math.floor(i * cw), Math.floor(j * ch), Math.ceil(cw) + 1, Math.ceil(ch) + 1);
+    }
+  }
+  const lw = Math.max(6, Math.round(Math.min(W, H) * 0.025));
+  g.strokeStyle = `hsl(${hue},95%,58%)`; g.lineWidth = lw;
+  g.strokeRect(lw / 2, lw / 2, W - lw, H - lw);
+  g.strokeStyle = "#ff2a2a"; g.lineWidth = Math.max(3, lw * 0.5);
+  g.beginPath(); g.moveTo(W / 2, 0); g.lineTo(W / 2, H); g.moveTo(0, H / 2); g.lineTo(W, H / 2); g.stroke();
+  const m = Math.min(cw, ch) * 0.9;                      // top-left orientation marker
+  g.fillStyle = "#ff2a2a";
+  g.beginPath(); g.moveTo(lw, lw); g.lineTo(lw + m, lw); g.lineTo(lw, lw + m); g.closePath(); g.fill();
+  if (label){
+    const fs = Math.round(Math.min(W, H) * 0.09);
+    g.font = `bold ${fs}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+    g.textAlign = "center"; g.textBaseline = "middle";
+    const tw = g.measureText(label).width, y = H / 2 + fs * 1.4;
+    g.fillStyle = "rgba(0,0,0,.78)";
+    g.fillRect(W / 2 - tw / 2 - fs * 0.4, y - fs * 0.75, tw + fs * 0.8, fs * 1.5);
+    g.fillStyle = "#fff";
+    g.fillText(label, W / 2, y);
+  }
+  _checkerFrames.set(key, c);
+  return c;
+}
+function drawPolyChecker(ctx, poly, corners, rect, name){
+  if (corners.length !== 4) return;
+  const qa = quadAspect(corners, rect);
+  const [cols, rows] = checkerGrid(qa);
+  const frame = checkerFrame(poly.id, name, cols, rows);
+  ctx.save();
+  ctx.filter = "none";
+  if (polyClipActive(poly)){ polyClipPath(ctx, poly, corners, rect); ctx.clip(); }
+  drawMediaWarped(ctx, rect, homography(corners), corners, frame, frame.width, frame.height,
+                  1, "stretch", frame.width / frame.height, qa, false, false, 1, 1);
+  ctx.restore();
+}
+
+// The warped grid as a mesh for visuals.js. Mirrors output.html's copy.
+const VISUAL_MESH_N = 16;
+function visualMesh(corners, toPx){
+  const H = homography(corners), n = VISUAL_MESH_N, pts = [];
+  for (let j = 0; j <= n; j++){
+    for (let i = 0; i <= n; i++){
+      const [x, y] = warpedPoint(H, _curGrid, (i / n) * 2 - 1, 1 - (j / n) * 2);
+      pts.push(toPx(x, y));
+    }
+  }
+  return {n, pts};
+}
 // Visualiser shapes ("visual" fill) — see visuals.js / visuals.py. Mirrors
 // output.html's drawLayerVisual: visuals.js renders the shape already warped
 // (no triangle mesh) and this places it with one drawImage, in artboard px
@@ -2991,6 +3641,7 @@ function drawPolyVisual(ctx, poly, corners, rect, opacity, layer){
   const preFold = ov.mirror_pre_distort ?? true;
   const t = ctx.getTransform();
   const f = LSVisuals.frame(layer, quad, {
+    mesh: _curGrid ? visualMesh(corners, (x, y) => normToPx(x, y, rect)) : null,
     pxScale: Math.hypot(t.a, t.b) || 1,
     clip: {x: rect.x, y: rect.y, w: rect.w, h: rect.h},
     mirror: [!!ov.mirror_x, !!ov.mirror_y,
@@ -3089,7 +3740,7 @@ function applyMirrorFoldPost(ctx, poly, corners, rect, ov, srcCanvas){
   } else if (CLIP_PRESETS.includes(poly.clip_shape)){
     const s = poly.clip_scale ?? 1;
     const [dcx,dcy] = _viewToDevice(cx,cy,rect);
-    clipShapePath(ctx, poly.clip_shape, dcx, dcy, rx*s*_view.zoom, ry*s*_view.zoom, !!poly.clip_uniform);
+    clipShapePath(ctx, poly.clip_shape, dcx, dcy, rx*s*_view.zoom, ry*s*_view.zoom, !!poly.clip_uniform, poly.clip_sides);
     ctx.clip();
   }
   if (foldX){
@@ -3221,7 +3872,8 @@ function paintCanvasEditor(){
   // drawn on top of whatever it should blank out.
   const polys = [...((_canvasDoc && _canvasDoc.polygons) || [])]
     .sort((a, b) => (b.z_index ?? 5) - (a.z_index ?? 5));
-  const gain = _lastState?.master_gain ?? 1;
+  // A calibration aid ignores Disable Visuals / crossfade dims, as on output.
+  const gain = _lastState?.checker ? 1 : (_lastState?.master_gain ?? 1);
   // One shape's content, into whichever surface it belongs on: the content
   // buffer normally, a side buffer when a bounded punch-through cutout has to
   // erase this shape without touching the shapes behind it. Takes the canvas
@@ -3310,6 +3962,15 @@ function paintCanvasEditor(){
   // The ramp is symmetric about the authored edge, so content bleeds up to
   // ~feather px outside the mask at falling alpha.
   const drawContentPoly = (surf, poly, layer, liveCorners, liveOpacity) => {
+    _curGrid = activeGrid(poly.warp_grid);   // read by drawMediaWarped / drawPolyVisual
+    // Checkerboard mapping aid — see output.html's drawContentLayer. Shown
+    // even with the live preview off: it costs no video decoding, and it's
+    // exactly what you want on screen while mapping.
+    if (_lastState && _lastState.checker && CHECKER_TYPES.has(poly.source_type)){
+      const idx = ((_canvasDoc && _canvasDoc.polygons) || []).indexOf(poly);
+      drawPolyChecker(surf.ctx, poly, liveCorners, rect, poly.label || `shape ${idx + 1}`);
+      return;
+    }
     const f = polyClipAuthored(poly) ? featherDevicePx(poly, rect) : 0;
     // A key needs the same side buffer a feather does — it runs over the
     // WARPED pixels, which is what keeps per-pixel alpha out of the warp mesh
@@ -3323,7 +3984,14 @@ function paintCanvasEditor(){
     const fx = fxActive(poly) && _keyPickFor !== poly.id;
     const px = fx ? fxPixelDevicePx(poly, rect) : 0;
     const kal = _keyPickFor === poly.id ? 0 : kaleidoSegments(layer || poly.overrides || {});
-    if (f <= 0.1 && !keyed && !fx && !kal){ paintPolyContent(surf, poly, layer, liveCorners, liveOpacity); return; }
+    // Time effects run even while stopped here (unlike the outputs), so a
+    // trail or echo can be tuned against a live webcam before Start. Off
+    // while picking a key colour, like the key and FX.
+    // Settings come off the authored shape, but keeps are runtime and only
+    // ride in the broadcast layer, so they're grafted on here.
+    const tpoly = layer && (layer.time_keeps || []).length ? {...poly, time_keeps: layer.time_keeps} : poly;
+    const tm = timeFxActive(tpoly) && _keyPickFor !== poly.id;
+    if (f <= 0.1 && !keyed && !fx && !kal && !tm){ paintPolyContent(surf, poly, layer, liveCorners, liveOpacity); return; }
     // Only this shape's own footprint is touched, not the whole surface. The
     // clear and the blit either side of a feather are full-frame operations
     // by default, and with several feathered shapes on a canvas that cost —
@@ -3361,6 +4029,8 @@ function paintCanvasEditor(){
       fctx.globalCompositeOperation = "source-over";
       fctx.filter = "none";
     }
+    // Last, over the finished shape; it does its own blit (see applyTimeFx).
+    if (tm){ fb.ctx.restore(); applyTimeFx(surf.ctx, fb, tpoly, bx, by, bw, bh); return; }
     closeBuffer(fb, surf.ctx, bx, by, bw, bh);
   };
   // Bounded-depth punches have to be applied to the shapes they cover as
@@ -3397,6 +4067,8 @@ function paintCanvasEditor(){
     run = {key, hits, surf: hits.length ? openBuffer(getEditorPunchCanvas) : scratch};
     return run.surf;
   };
+  // History is in device pixels, so a zoom, pan or resize invalidates it.
+  timeFrameBegin(`${w}x${h}|${rect.x},${rect.y},${rect.w},${rect.h}|${_view.zoom},${_view.panX},${_view.panY}`);
   polys.forEach(poly => safeLayer(poly, () => {
     const isKnockout = poly.source_type === "knockout";
     // Always looked up now (1) — the broadcast layer carries the LIVE,
@@ -3439,6 +4111,7 @@ function paintCanvasEditor(){
     drawContentPoly(surfaceFor(poly.z_index ?? 5), poly, layer, liveCorners, liveOpacity);
   }));
   flushRun();
+  timeFrameEnd();
   sctx.restore();
 
   // Single blit, single alpha (8) — the actual master-gain fade, applied
@@ -3517,11 +4190,45 @@ function paintCanvasEditor(){
         if (maskMode){ cvCtx.strokeStyle = "rgba(51,224,208,.5)"; cvCtx.lineWidth = 1.5/z; cvCtx.stroke(); }
         else { cvCtx.fillStyle = COLOR_CYAN; cvCtx.fill(); }
       });
+      if (!maskMode && _openPane === "warp" && poly.warp_grid && poly.corners.length === 4){
+        // Grid warp handles: the lattice lines, then every node except the
+        // four corners (those ARE the corner pins, drawn above).
+        const g = poly.warp_grid, Hg = homography(poly.corners), ga = activeGrid(g);
+        const node = (i, j) => {
+          const k = j * g.cols + i, o = g.offsets[k] || [0, 0];
+          const u = i / (g.cols - 1) + o[0], v = j / (g.rows - 1) + o[1];
+          return maskPointPx(u, v, Hg, rect);
+        };
+        cvCtx.strokeStyle = "rgba(242,166,35,.45)"; cvCtx.lineWidth = 1 / z;
+        const S = 12;      // sample each lattice line, so it shows the curve
+        for (let j = 0; j < g.rows; j++){
+          cvCtx.beginPath();
+          for (let k = 0; k <= S; k++){
+            const [x, y] = maskPointPx(k / S, j / (g.rows - 1), Hg, rect, ga);
+            k ? cvCtx.lineTo(x, y) : cvCtx.moveTo(x, y);
+          }
+          cvCtx.stroke();
+        }
+        for (let i = 0; i < g.cols; i++){
+          cvCtx.beginPath();
+          for (let k = 0; k <= S; k++){
+            const [x, y] = maskPointPx(i / (g.cols - 1), k / S, Hg, rect, ga);
+            k ? cvCtx.lineTo(x, y) : cvCtx.moveTo(x, y);
+          }
+          cvCtx.stroke();
+        }
+        cvCtx.fillStyle = COLOR_AMBER;
+        for (let j = 0; j < g.rows; j++) for (let i = 0; i < g.cols; i++){
+          if ((i === 0 || i === g.cols - 1) && (j === 0 || j === g.rows - 1)) continue;
+          const [x, y] = node(i, j);
+          cvCtx.beginPath(); cvCtx.arc(x, y, 5 / z, 0, Math.PI * 2); cvCtx.fill();
+        }
+      }
       if (maskMode){
-        const Hm = homography(poly.corners);
+        const Hm = homography(poly.corners), gm = activeGrid(poly.warp_grid);
         cvCtx.fillStyle = COLOR_AMBER;
         polyClipPoints(poly).forEach(p => {
-          const [px,py] = maskPointPx(p[0], p[1], Hm, rect);
+          const [px,py] = maskPointPx(p[0], p[1], Hm, rect, gm);
           cvCtx.beginPath(); cvCtx.arc(px,py,6/z,0,Math.PI*2); cvCtx.fill();
         });
       }
@@ -3697,8 +4404,22 @@ function hitTestEdge(px, py, poly, rect){
 // screen-space distance thresholds match hitTestCorner/hitTestEdge exactly,
 // so both geometries feel identical to grab.
 function maskPointsPx(poly, rect){
-  const H = homography(poly.corners);
-  return polyClipPoints(poly).map(p => maskPointPx(p[0], p[1], H, rect));
+  const H = homography(poly.corners), grid = activeGrid(poly.warp_grid);
+  return polyClipPoints(poly).map(p => maskPointPx(p[0], p[1], H, rect, grid));
+}
+// A grid warp node under the pointer (never a corner — those are the corner
+// pins), or -1. Only while the Warp pane is open, like the handles.
+function hitTestGridPoint(px, py, poly, rect){
+  const g = poly && poly.warp_grid;
+  if (!g || _openPane !== "warp" || poly.corners.length !== 4) return -1;
+  const H = homography(poly.corners), z = _view.zoom || 1;
+  for (let j = 0; j < g.rows; j++) for (let i = 0; i < g.cols; i++){
+    if ((i === 0 || i === g.cols - 1) && (j === 0 || j === g.rows - 1)) continue;
+    const k = j * g.cols + i, o = g.offsets[k] || [0, 0];
+    const [x, y] = maskPointPx(i / (g.cols - 1) + o[0], j / (g.rows - 1) + o[1], H, rect);
+    if (Math.hypot(px - x, py - y) < 10 / z) return k;
+  }
+  return -1;
 }
 function hitTestMaskPoint(px, py, poly, rect){
   const pts = maskPointsPx(poly, rect);
@@ -3733,7 +4454,28 @@ function pxToMaskUV(px, py, poly, rect){
   const det = a1*b2 - a2*b1;
   if (!det) return null;   // degenerate quad — leave the point where it was
   const u = (c1*b2 - c2*b1) / det, v = (a1*c2 - a2*c1) / det;
-  return [Math.max(0, Math.min(1, u)), Math.max(0, Math.min(1, v))];
+  // Under a grid warp, (u, v) is where the corner pins alone would put this
+  // pixel; the grid moved content by D, so solve u' + D(u') = u by a few
+  // fixed-point steps (D is small and smooth, so this converges fast).
+  const grid = activeGrid(poly.warp_grid);
+  let uu = u, vv = v;
+  if (grid){
+    for (let k = 0; k < 6; k++){
+      const [du, dv] = warpOffset(grid, uu, vv);
+      uu = u - du; vv = v - dv;
+    }
+  }
+  return [Math.max(0, Math.min(1, uu)), Math.max(0, Math.min(1, vv))];
+}
+// The corner pins' own inverse, ignoring any grid — where a grid NODE sits
+// before its offset, which is what dragging one needs.
+function pxToBaseUV(px, py, poly, rect){
+  const [X, Y] = pxToNorm(px, py, rect);
+  const H = homography(poly.corners);
+  const a1 = H.a - X*H.g, b1 = H.b - X*H.h, c1 = X - H.c;
+  const a2 = H.d - Y*H.g, b2 = H.e - Y*H.h, c2 = Y - H.f;
+  const det = a1*b2 - a2*b1;
+  return det ? [(c1*b2 - c2*b1) / det, (a1*c2 - a2*c1) / det] : null;
 }
 
 let _drag = null;   // {type:"corner"|"body"|"pan"|"maskpoint"|"maskbody", polyId?, idx?, start?, origCorners?, origPoints?, startPanX?, startPanY?}
@@ -3866,7 +4608,13 @@ setActiveTab(localStorage.getItem("pw_active_tab") || "tab-canvas");
 // adding a shape), the rest start closed. Opening/closing changes
 // #cv-edit's own rendered width (canvas-col-main is flex:1 in the row),
 // so its backing buffer needs the same nudge switching tabs does.
-const DRAWER_NAMES = ["shapesettings", "playback", "mask", "colourize", "transform", "key", "fx", "effectors"];
+// Which pane is open decides which handles the canvas shows (see
+// maskModeActive): the Mask pane edits a polygon outline, everything else
+// drags the corner pins. Declared up here because setDrawerOpen runs during
+// page load, and _drawersReady holds back the repaint it triggers until the
+// rest of the script (which the paint path reads) has been evaluated.
+let _openPane = null, _drawersReady = false;
+const DRAWER_NAMES = ["shapesettings", "playback", "warp", "mask", "colourize", "transform", "key", "fx", "time", "effectors", "audio"];
 const DRAWER_DEFAULT_OPEN = { shapesettings: true };
 function setDrawerOpen(name, on){
   if (on) DRAWER_NAMES.forEach(other => {
@@ -3879,6 +4627,8 @@ function setDrawerOpen(name, on){
   $("content-" + name).style.display = on ? "flex" : "none";
   $("handle-" + name).classList.toggle("open", on);
   try { localStorage.setItem("pw_drawer_" + name + "_open", on ? "1" : "0"); } catch (e) {}
+  if (on) _openPane = name;
+  if (on && _drawersReady){ cvEdit.style.cursor = ""; renderPolyInspector(); paintCanvasEditor(); }
   requestAnimationFrame(resizeEditorCanvas);
 }
 DRAWER_NAMES.forEach(name => {
@@ -3897,6 +4647,7 @@ DRAWER_NAMES.forEach(name => {
 if (!DRAWER_NAMES.some(n => $("content-" + n).style.display !== "none")){
   setDrawerOpen("shapesettings", true);
 }
+_drawersReady = true;
 
 // Toolbar (4) — Select is the normal corner/body drag behaviour; Hand is a
 // persistent version of the spacebar-drag pan below, for trackpad users who
@@ -3912,53 +4663,35 @@ function setTool(t){
 $("tool-select").onclick = () => setTool("select");
 $("tool-hand").onclick = () => setTool("hand");
 
-// Warp / Mask edit mode (8) — the two geometries a custom-masked shape has
-// (four corner pins vs. an N-point silhouette) both want click-and-drag on
-// the same pixels, so they're modal rather than simultaneously live: the
-// inactive one's handles are drawn demoted, and every gesture in Mask mode
-// (point drag, body drag, double-click add/remove) targets the mask. Same
-// object-mode/edit-mode split Blender, Illustrator and MadMapper all use.
+// Warp / Mask edit mode (8) — the two geometries a masked shape has (four
+// corner pins vs. an N-point outline) both want click-and-drag on the same
+// pixels, so only one is live at a time; the other's handles are drawn
+// demoted. Which one is decided by the OPEN PANE: the Mask pane edits the
+// outline, any other pane drags the corner pins. It used to be a separate
+// Distort/Mask toggle inside a combined "Mask / clipping" pane, which was
+// one more thing to understand before you could map anything.
 //
-// Deliberately editor-only state, NOT persisted to the project: it's a tool
-// mode, like which of Select/Hand is active, not a property of the shape.
-let _editMode = "warp";   // "warp" | "mask"
+// Editor-only state, never persisted: it's a tool mode, not a property of
+// the shape. maskModeActive degrades to corner-pin behaviour by itself
+// whenever the shape has no polygon outline to edit.
 function setEditMode(m){
-  _editMode = m;
-  $("poly-mode-warp").classList.toggle("amber", m === "warp");
-  $("poly-mode-mask").classList.toggle("amber", m === "mask");
-  const poly = polyById(selectedPolyId);
-  $("poly-mask-hint").style.display = maskModeActive(poly) ? "block" : "none";
-  cvEdit.style.cursor = "";
-  paintCanvasEditor();
+  if (m === "mask") setDrawerOpen("mask", true);
+  else if (_openPane === "mask") setDrawerOpen("warp", true);
 }
-$("poly-mode-warp").onclick = () => setEditMode("warp");
-$("poly-mode-mask").onclick = () => setEditMode("mask");
-// _editMode is the REQUESTED mode; maskModeActive is the effective one.
-// Keeping those separate matters because every state broadcast replaces
-// _canvasDoc wholesale, so polyById returns a fresh object ~20x a second:
-// a rule like "revert to Warp whenever the selected shape isn't currently
-// custom-masked" loses the race against the server round-trip after picking
-// "custom polygon", and silently dumps you back into Warp mode a broadcast
-// or two later. Mode is a tool state, so it resets on the only thing that
-// really invalidates it — selecting a different shape — and everything else
-// just asks maskModeActive, which degrades to Warp behaviour on its own
-// whenever the shape has no custom mask to edit.
 function isLocked(poly){ return !!(poly && poly.locked); }
 function maskModeActive(poly){
-  return _editMode === "mask" && !!poly && hasCustomMask(poly);
+  return _openPane === "mask" && !!poly && hasCustomMask(poly);
 }
-let _editModePolyId = null;
-function ensureEditModeValid(){
-  if (selectedPolyId !== _editModePolyId){
-    _editModePolyId = selectedPolyId;
-    if (_editMode !== "warp") setEditMode("warp");
-  }
-}
+// Selecting another shape used to drop back to Warp mode; with the mode tied
+// to the open pane there's nothing stale to reset, so this is a no-op kept
+// for its callers.
+function ensureEditModeValid(){}
 window.addEventListener("keydown", e => {
-  if (e.key === "Escape" && _editMode === "mask" && !_isTypingTarget(document.activeElement)){
-    setEditMode("warp");
+  if (e.key === "Escape" && _openPane === "mask" && !_isTypingTarget(document.activeElement)){
+    setDrawerOpen("warp", true);
   }
 });
+
 
 cvEdit.addEventListener("mousedown", e => {
   // Eyedropper (armed from Shape settings > key > Pick) takes the click
@@ -3996,9 +4729,8 @@ cvEdit.addEventListener("mousedown", e => {
   // list, which is how you reach its settings to unlock it again.
   const selPoly = isLocked(polyById(selectedPolyId)) ? null : polyById(selectedPolyId);
   // Mask mode is fully modal (8): every gesture targets the mask, and the
-  // corner pins are inert until you switch back to Warp. Clicking outside
-  // the shape entirely still deselects, which is also what drops you back
-  // to Warp via ensureEditModeValid.
+  // corner pins are inert until you open the Warp pane. Clicking outside the
+  // shape entirely still deselects.
   if (maskModeActive(selPoly)){
     const mIdx = hitTestMaskPoint(px, py, selPoly, rect);
     if (mIdx >= 0){ _drag = {type:"maskpoint", polyId:selPoly.id, idx:mIdx}; return; }
@@ -4007,7 +4739,19 @@ cvEdit.addEventListener("mousedown", e => {
                origPoints: polyClipPoints(selPoly).map(p=>[...p])};
       return;
     }
+    // On an outline EDGE: do nothing, so the double-click that adds a point
+    // can land. A fresh polygon outline lies exactly on the shape's border,
+    // where a click falls either side of the line — and the outside half
+    // fell through to "clicked empty canvas" and deselected the shape, so
+    // the double-click then had no shape to add a point to.
+    if (hitTestMaskEdge(px, py, selPoly, rect) >= 0) return;
   }
+  // Same for a cutout's own outline, whose edges take the same double-click.
+  if (selPoly && selPoly.source_type === "knockout" && !isLocked(selPoly)
+      && hitTestCorner(px, py, selPoly, rect) < 0 && !pointInPoly(px, py, selPoly, rect)
+      && hitTestEdge(px, py, selPoly, rect) >= 0) return;
+  const gIdx = selPoly && !isLocked(selPoly) ? hitTestGridPoint(px, py, selPoly, rect) : -1;
+  if (gIdx >= 0){ _drag = {type: "gridpoint", polyId: selPoly.id, idx: gIdx}; return; }
   const cIdx = hitTestCorner(px, py, selPoly, rect);
   if (selPoly && cIdx >= 0){
     // Shift-drag scales the whole shape about its centre (28) instead of
@@ -4051,6 +4795,21 @@ window.addEventListener("mousemove", e => {
   const rect = getEditorRect();
   const poly = polyById(_drag.polyId);
   if (!poly) { _drag = null; return; }
+  if (_drag.type === "gridpoint"){
+    const g = poly.warp_grid, uv = pxToBaseUV(px, py, poly, rect);
+    if (g && uv){
+      const i = _drag.idx % g.cols, j = Math.floor(_drag.idx / g.cols);
+      const clamp = v => Math.max(-1, Math.min(1, v));
+      g.offsets[_drag.idx] = [clamp(uv[0] - i / (g.cols - 1)), clamp(uv[1] - j / (g.rows - 1))];
+      paintCanvasEditor();
+      const nowG = performance.now();
+      if (nowG - _lastCornerSend > 33){
+        _lastCornerSend = nowG;
+        send({type: "poly_set", id: poly.id, key: "warp_grid", value: g});
+      }
+    }
+    return;
+  }
   if (_drag.type === "maskpoint" || _drag.type === "maskbody"){
     const pts = polyClipPoints(poly).map(p=>[...p]);
     if (_drag.type === "maskpoint"){
@@ -4130,7 +4889,10 @@ window.addEventListener("mousemove", e => {
   if (now - _lastCornerSend > 33){ _lastCornerSend = now; send({type:"poly_corners", id:poly.id, corners:poly.corners}); }
 });
 window.addEventListener("mouseup", () => {
-  if (_drag && (_drag.type === "maskpoint" || _drag.type === "maskbody")){
+  if (_drag && _drag.type === "gridpoint"){
+    const poly = polyById(_drag.polyId);
+    if (poly && poly.warp_grid) send({type: "poly_set", id: poly.id, key: "warp_grid", value: poly.warp_grid});
+  } else if (_drag && (_drag.type === "maskpoint" || _drag.type === "maskbody")){
     const poly = polyById(_drag.polyId);
     if (poly) send({type:"poly_set", id:poly.id, key:"clip_points", value:polyClipPoints(poly)});
   } else if (_drag && _drag.type !== "pan"){
@@ -4236,10 +4998,14 @@ function renderPolyInspector(){
     $("playback-empty").style.display = "block";
     $("mask-fields").style.display = "none";
     $("mask-empty").style.display = "block";
+    $("warp-fields").style.display = "none";
+    $("warp-empty").style.display = "block";
     return;
   }
   $("mask-fields").style.display = "flex";
   $("mask-empty").style.display = "none";
+  $("warp-fields").style.display = "flex";
+  $("warp-empty").style.display = "none";
   $("shapesettings-empty").style.display = "none";
   box.style.display = "flex";
   if (document.activeElement !== $("poly-label")) $("poly-label").value = poly.label || "";
@@ -4320,6 +5086,9 @@ function renderPolyInspector(){
     if (document.activeElement !== $("poly-fx-duotone-light"))
       $("poly-fx-duotone-light").value = poly.fx_duotone_light || "#ffd166";
   }
+  $("poly-time-block").style.display = fxable ? "flex" : "none";
+  $("time-empty").style.display = fxable ? "none" : "block";
+  if (fxable) syncTimeControls(poly);
   if (document.activeElement !== $("poly-key-mode")) $("poly-key-mode").value = kmode;
   const kon = kmode !== "off";
   $("poly-key-colour-field").style.display = kmode === "colour" ? "flex" : "none";
@@ -4368,6 +5137,17 @@ function renderPolyInspector(){
   $("poly-fit-field").style.display = (isKnockout || isVisual) ? "none" : "flex";
   $("poly-fit-hint").style.display = (isKnockout || isVisual) ? "none" : "block";
   $("poly-clip-field").style.display = isKnockout ? "none" : "flex";
+
+  // Grid warp needs a 4-corner quad (a cutout is its own N-point outline).
+  const g = poly.warp_grid;
+  $("warp-grid-field").style.display = isKnockout ? "none" : "flex";
+  $("warp-grid-row").querySelectorAll("button").forEach(btn =>
+    btn.classList.toggle("amber", +btn.dataset.grid === (g ? g.cols : 0)));
+  $("warp-grid-hint").style.display = (!isKnockout && g) ? "block" : "none";
+  $("warp-grid-reset-row").style.display = (!isKnockout && g) ? "flex" : "none";
+  $("warp-hint").innerHTML = isKnockout
+    ? "drag the cutout's points on the canvas onto the edges of what it should block · <b>double-click an edge to add a point</b>, a point to remove it (min. 3) · drag inside to move it"
+    : "drag the four corner pins on the canvas onto the corners of the surface you're projecting on · <b>shift</b>-drag a corner to scale the whole shape · drag inside to move it";
   if (document.activeElement !== $("poly-media")) $("poly-media").value = poly.media || "";
   if (document.activeElement !== $("poly-webcam-device")) $("poly-webcam-device").value = poly.webcam_device || "";
   if (document.activeElement !== $("poly-text-content")) $("poly-text-content").value = poly.text_content || "";
@@ -4384,14 +5164,27 @@ function renderPolyInspector(){
   // button — so a custom mask shows the dropdown as "none" rather than
   // selecting something that isn't there.
   const customMask = hasCustomMask(poly);
+  const kind = maskKindOf(poly);
+  $("mask-kind-row").querySelectorAll("button").forEach(btn =>
+    btn.classList.toggle("amber", btn.dataset.mask === kind));
   if (document.activeElement !== $("poly-clip-shape"))
-    $("poly-clip-shape").value = customMask ? "" : (poly.clip_shape || "");
+    $("poly-clip-shape").value = kind === "more" ? poly.clip_shape : "";
   // Clip size scales a PRESET about the quad's bounding box — meaningless
-  // for a custom mask, whose points are already positioned individually.
+  // for a polygon outline, whose points are already positioned individually.
   const presetClip = !!poly.clip_shape && !customMask;
   $("poly-clip-scale-field").style.display = presetClip ? "flex" : "none";
-  $("poly-clip-uniform-field").style.display = presetClip ? "flex" : "none";
-  $("poly-clip-uniform-hint").style.display = presetClip ? "block" : "none";
+  // Circle vs Ellipse already says "true or stretched"; the checkbox only
+  // still means something for the N-gon and the older presets.
+  const stretchable = kind === "ngon" || kind === "more";
+  $("poly-clip-uniform-field").style.display = stretchable ? "flex" : "none";
+  $("poly-clip-uniform-hint").style.display = stretchable ? "block" : "none";
+  $("poly-clip-more-field").style.display = (!isKnockout && kind === "more") ? "flex" : "none";
+  $("poly-clip-sides-field").style.display = kind === "ngon" ? "flex" : "none";
+  if (document.activeElement !== $("poly-clip-sides")){
+    $("poly-clip-sides").value = poly.clip_sides ?? 6;
+    $("v-polyclipsides").textContent = poly.clip_sides ?? 6;
+  }
+  $("mask-reset-mask").parentElement.style.display = customMask ? "flex" : "none";
   if (document.activeElement !== $("poly-clip-uniform"))
     $("poly-clip-uniform").checked = !!poly.clip_uniform;
   // Feather needs an edge to work on: a mask, or a cutout's own outline.
@@ -4406,14 +5199,8 @@ function renderPolyInspector(){
     $("poly-feather").value = fv;
     $("v-polyfeather").textContent = fv ? fv.toFixed(1).replace(/\.0$/, "") + " px" : "off";
   }
-  $("poly-clip-custom-btn").classList.toggle("amber", customMask);
-  $("poly-clip-custom-btn").querySelector("span").textContent =
-    customMask ? "Editing custom polygon" : "Draw custom polygon";
-  $("poly-editmode-field").style.display = customMask ? "flex" : "none";
   const inMask = maskModeActive(poly);
-  $("poly-mask-hint").style.display = inMask ? "block" : "none";
-  $("poly-mode-warp").classList.toggle("amber", !inMask);
-  $("poly-mode-mask").classList.toggle("amber", inMask);
+  $("poly-mask-hint").style.display = customMask ? "block" : "none";
   $("poly-reset-btn").innerHTML = bi("arrow-counterclockwise") + "<span>" + (inMask ? "Reset mask to full shape" : "Reset to original polygon") + "</span>";
   if (document.activeElement !== $("poly-clip-scale")){
     $("poly-clip-scale").value = poly.clip_scale ?? 1;
@@ -4554,9 +5341,10 @@ $("poly-clip-shape").onchange = () => {
         poly.clip_points = DEFAULT_CLIP_POINTS.map(p => [...p]);
       }
     }
-    setEditMode("mask");
   }
-  renderPolyInspector();
+  const poly = polyById(selectedPolyId);
+  if (poly) poly.clip_shape = val;     // optimistic, as setMaskKind
+  renderPolyInspector(); paintCanvasEditor();
 };
 // Cutout mode. Optimistic local writes, same as clip_uniform below: the
 // inspector's own show/hide (and the depth slider's "(all)" label) read the
@@ -4635,6 +5423,97 @@ $("poly-fx-reset").onclick = () => {
   paintCanvasEditor();
 };
 
+// Time controls (see canvases.py's time_*). Defaults here must match
+// TIME_LIMITS, since an untouched shape may not carry the field yet.
+const TIME_SLIDERS = [
+  ["poly-time-trail", "v-polytimetrail", "time_trail", 0, v => v > 0 ? v.toFixed(2) + " s" : "off"],
+  ["poly-time-echoes", "v-polytimeechoes", "time_echoes", 0, v => v >= 1 ? String(v) : "off"],
+  ["poly-time-echo-gap", "v-polytimegap", "time_echo_gap", 150, v => v + " ms"],
+  ["poly-time-echo-decay", "v-polytimedecay", "time_echo_decay", 0.65, v => v.toFixed(2)],
+  ["poly-time-stutter", "v-polytimestutter", "time_stutter", 0, v => v > 0 ? v + " ms" : "off"],
+  ["poly-time-jitter", "v-polytimejitter", "time_stutter_jitter", 0, v => v > 0 ? Math.round(v * 100) + "%" : "off"],
+  ["poly-time-keep-poses", "v-polytimekeepposes", "time_keep_poses", 0, v => v >= 1 ? String(v) : "off"],
+  ["poly-time-keep-hold", "v-polytimekeephold", "time_keep_hold", 4, v => v >= 30 ? "until cleared" : v.toFixed(1) + " s"],
+  ["poly-time-keep-fade", "v-polytimekeepfade", "time_keep_fade", 1, v => v > 0 ? v.toFixed(1) + " s" : "cut"],
+  ["poly-time-keep-stack", "v-polytimekeepstack", "time_keep_stack", 3, v => String(v)],
+];
+// Rows that only mean something once their effect is on.
+function timeDependentRows(poly){
+  $("poly-time-gap-field").style.display = (poly.time_echoes ?? 0) >= 1 ? "flex" : "none";
+  $("poly-time-decay-field").style.display = (poly.time_echoes ?? 0) >= 1 ? "flex" : "none";
+  $("poly-time-jitter-field").style.display = (poly.time_stutter ?? 0) > 0 ? "flex" : "none";
+  const armed = (poly.time_keep_poses ?? 0) >= 1;
+  ["hold", "fade", "stack", "btns"].forEach(k =>
+    $("poly-time-keep-" + k + "-field").style.display = armed ? "flex" : "none");
+}
+// Keeps are runtime state that arrives with every broadcast, so these are
+// refreshed from the composite payload rather than from renderPolyInspector.
+function updateKeepIndicators(){
+  const anyKept = (_lastComposite || []).some(l => (l.time_keeps || []).length);
+  $("keep-all").classList.toggle("amber", anyKept);
+  if (selectedPolyId){
+    const l = (_lastComposite || []).find(l => l.id === selectedPolyId);
+    const n = l ? (l.time_keeps || []).length : 0;
+    $("v-polytimekept").textContent = n ? `kept ${"▮".repeat(n)}` : "";
+  }
+}
+function sendKeep(ids){ send(ids ? {type: "time_keep", ids} : {type: "time_keep"}); }
+function sendKeepClear(ids){ send(ids ? {type: "time_keep_clear", ids} : {type: "time_keep_clear"}); }
+function syncTimeControls(poly){
+  TIME_SLIDERS.forEach(([id, span, field, d, fmt]) => {
+    if (document.activeElement === $(id)) return;
+    const v = poly[field] ?? d;
+    $(id).value = v;
+    $(span).textContent = fmt(+v);
+  });
+  if (document.activeElement !== $("poly-time-blend")) $("poly-time-blend").value = poly.time_blend || "lighten";
+  timeDependentRows(poly);
+}
+TIME_SLIDERS.forEach(([id, span, field, d, fmt]) => {
+  $(id).oninput = () => {
+    if (!selectedPolyId) return;
+    const v = +$(id).value;
+    const poly = polyById(selectedPolyId);
+    if (poly){ poly[field] = v; timeDependentRows(poly); }
+    $(span).textContent = fmt(v);
+    send({type:"poly_set", id:selectedPolyId, key:field, value:v});
+    paintCanvasEditor();
+  };
+});
+$("poly-time-blend").onchange = () => {
+  if (!selectedPolyId) return;
+  const v = $("poly-time-blend").value;
+  const poly = polyById(selectedPolyId);
+  if (poly) poly.time_blend = v;
+  send({type:"poly_set", id:selectedPolyId, key:"time_blend", value:v});
+  paintCanvasEditor();
+};
+$("poly-time-keep").onclick = () => { if (selectedPolyId) sendKeep([selectedPolyId]); };
+$("poly-time-keep-clear").onclick = () => { if (selectedPolyId) sendKeepClear([selectedPolyId]); };
+$("keep-all").onclick = e => e.shiftKey ? sendKeepClear() : sendKeep();
+// K / Shift+K: a performance key, so it must work with a slider focused
+// (where _isTypingTarget would refuse it) — only text entry blocks it.
+window.addEventListener("keydown", e => {
+  if (e.code !== "KeyK" || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const el = document.activeElement;
+  if (el && (el.tagName === "TEXTAREA" || el.isContentEditable
+             || (el.tagName === "INPUT" && !["range", "checkbox", "radio", "color", "button"].includes(el.type))))
+    return;
+  e.preventDefault();
+  e.shiftKey ? sendKeepClear() : sendKeep();
+});
+$("poly-time-reset").onclick = () => {
+  if (!selectedPolyId) return;
+  const poly = polyById(selectedPolyId);
+  sendKeepClear([selectedPolyId]);
+  ["time_trail", "time_echoes", "time_stutter", "time_stutter_jitter", "time_keep_poses"].forEach(k => {
+    if (poly) poly[k] = 0;
+    send({type:"poly_set", id:selectedPolyId, key:k, value:0});
+  });
+  renderPolyInspector();
+  paintCanvasEditor();
+};
+
 // Key controls. Optimistic local writes, same reason as
 // clip_uniform: the inspector's own show/hide reads the LOCAL shape, so
 // waiting for the broadcast to echo back would leave rows stale for a frame.
@@ -4703,30 +5582,75 @@ $("poly-clip-uniform").onchange = () => {
   send({type:"poly_set", id:selectedPolyId, key:"clip_uniform", value:$("poly-clip-uniform").checked});
   paintCanvasEditor();
 };
-// Custom polygon, promoted out of the dropdown (43). Toggles: pressing it
-// again on a shape that already has one clears the mask, so the button is
-// both the way in and the way out.
-$("poly-clip-custom-btn").onclick = () => {
-  if (!selectedPolyId) return;
+// Mask shape buttons — None / Circle / Ellipse / Polygon, with the rarer
+// presets under "more". Circle and Ellipse are the same clip_shape
+// ("circle") with clip_uniform on or off: one click says "truly round" or
+// "fill the shape" without a checkbox to find.
+//
+// Writes go to the LOCAL shape too, not just the server: maskModeActive and
+// renderPolyInspector read the local shape, and waiting a broadcast for the
+// echo made picking Polygon flash back to the corner pins for a frame.
+function maskKindOf(poly){
+  if (!poly || !poly.clip_shape) return "none";
+  if (hasCustomMask(poly)) return "polygon";
+  if (poly.clip_shape === "circle") return poly.clip_uniform ? "circle" : "ellipse";
+  if (poly.clip_shape === "ngon") return "ngon";
+  return "more";
+}
+function setMaskKind(kind){
   const poly = polyById(selectedPolyId);
   if (!poly) return;
-  if (hasCustomMask(poly)){
-    poly.clip_shape = "";
-    send({type:"poly_set", id:selectedPolyId, key:"clip_shape", value:null});
-    setEditMode("warp");
-  } else {
-    // Same optimistic local write as the dropdown path below, and for the
-    // same reason: setEditMode's validity check reads the LOCAL shape, so
-    // waiting for the broadcast would flip straight back to Distort.
-    poly.clip_shape = "custom";
+  const set = (key, value) => { poly[key] = value; send({type: "poly_set", id: poly.id, key, value}); };
+  if (kind === "none") set("clip_shape", null);
+  else if (kind === "circle" || kind === "ellipse"){
+    set("clip_shape", "circle");
+    set("clip_uniform", kind === "circle");
+  } else if (kind === "ngon"){
+    set("clip_shape", "ngon");
+    set("clip_uniform", true);        // regular by default; untick to fill the shape
+  } else if (kind === "polygon"){
     if (!(Array.isArray(poly.clip_points) && poly.clip_points.length >= 3)){
-      poly.clip_points = DEFAULT_CLIP_POINTS.map(p => [...p]);
+      poly.clip_points = DEFAULT_CLIP_POINTS.map(p => [...p]);   // the server seeds the same
     }
-    send({type:"poly_set", id:selectedPolyId, key:"clip_shape", value:"custom"});
-    setEditMode("mask");
+    set("clip_shape", "custom");
   }
   renderPolyInspector(); paintCanvasEditor();
+}
+$("mask-kind-row").querySelectorAll("button").forEach(btn =>
+  btn.onclick = () => setMaskKind(btn.dataset.mask));
+$("poly-clip-sides").oninput = () => {
+  const n = +$("poly-clip-sides").value;
+  $("v-polyclipsides").textContent = n;
+  const poly = polyById(selectedPolyId);
+  if (!poly) return;
+  poly.clip_sides = n;                 // optimistic, so the canvas follows the drag
+  send({type: "poly_set", id: poly.id, key: "clip_sides", value: n});
+  paintCanvasEditor();
 };
+// Grid warp size: Corners (off) / 3x3 / 4x4 / 5x5. A new size is resampled
+// from the current bend rather than starting flat, so stepping up for more
+// control doesn't throw away work. Written locally first, like the mask
+// buttons, so the handles appear without waiting a broadcast.
+function setWarpGrid(size){
+  const poly = polyById(selectedPolyId);
+  if (!poly) return;
+  const grid = size ? resampleGrid(activeGrid(poly.warp_grid), size, size) : null;
+  poly.warp_grid = grid;
+  send({type: "poly_set", id: poly.id, key: "warp_grid", value: grid});
+  renderPolyInspector(); paintCanvasEditor();
+}
+$("warp-grid-row").querySelectorAll("button").forEach(btn =>
+  btn.onclick = () => setWarpGrid(+btn.dataset.grid));
+$("warp-grid-reset").onclick = () => {
+  const poly = polyById(selectedPolyId);
+  if (!poly || !poly.warp_grid) return;
+  const n = poly.warp_grid.cols;                 // keep the size, zero the bend
+  poly.warp_grid = resampleGrid(null, n, n);
+  send({type: "poly_set", id: poly.id, key: "warp_grid", value: poly.warp_grid});
+  renderPolyInspector(); paintCanvasEditor();
+};
+$("warp-checker").onclick = () =>
+  send({type: "set_checker", value: !(_lastState && _lastState.checker)});
 // Clip Shape size (6): scales the clip shape about its own centre —
 // independent of the quad's own corners (clipShapePath's cx/cy/rx/ry).
 $("poly-clip-scale").oninput = () => {
@@ -5217,6 +6141,10 @@ function renderOutputPreview(count, projW, projH, state){
 // the "amber" class, same convention as tool-select) next
 // to Reset zoom/pan, rather than a labelled checkbox off on its own row.
 $("toggle-hide-borders").onclick = () => setHideBorders(!_hideBorders);
+// Engine state, not a view preference: it switches the projector outputs too,
+// so the button reflects the broadcast (see paintState), not localStorage.
+$("toggle-checker").onclick = () =>
+  send({type: "set_checker", value: !(_lastState && _lastState.checker)});
 setHideBorders(_hideBorders);
 $("toggle-frame-guides").onclick = () => setFrameGuides(!_frameGuides);
 setFrameGuides(_frameGuides);   // reflect the stored state on the button
@@ -5349,6 +6277,7 @@ $("save-bar-project").onclick = () => $("project-save").click();
 function syncCanvasDoc(s){
   const prevIds = _canvasDoc ? new Set(_canvasDoc.polygons.map(p=>p.id)) : new Set();
   _canvasDoc = s.canvas;
+  maybeRequestWebcamAccess(_canvasDoc);
   applyProjectResolution(s);
   applyProjectNotes(s);
   applyProjectFps(s);
@@ -5806,10 +6735,12 @@ $("audio-toggle").onclick = () => _audioCtx ? stopAudioCapture() : startAudioCap
 
 let _audioFreqData = null;
 let _lastAudioSend = 0;
+let _lowNorm = 0, _lowAvg = 0, _beatCount = 0, _lastBeatAt = -1e9;   // beat detection, see below
 function tickAudioAnalysis(){
   if (!_audioAnalyser){
     $("audio-meter-low").style.width = $("audio-meter-mid").style.width =
-      $("audio-meter-high").style.width = $("audio-meter-master").style.width = "0%";
+      $("audio-meter-high").style.width = $("audio-meter-master").style.width =
+      $("audio-meter-beat").style.width = "0%";
     return;
   }
   const n = _audioAnalyser.frequencyBinCount;
@@ -5835,6 +6766,7 @@ function tickAudioAnalysis(){
     // not any single transient.
     _audioPeaks[b] = Math.max(raw, _audioPeaks[b] * 0.998, 0.05);
     const norm = Math.min(1, raw / _audioPeaks[b]);
+    if (b === "low") _lowNorm = norm;
     // Attack/release smoothing, fast attack / slow release (spec's stated
     // useful default).
     const coeff = norm > _audioBands[b] ? 0.6 : 0.12;
@@ -5850,12 +6782,24 @@ function tickAudioAnalysis(){
   const master = (_audioBands.low + _audioBands.mid + _audioBands.high) / 3;
   $("audio-meter-master").style.width = (master*100).toFixed(0) + "%";
   const now = performance.now();
+  // Beat detection — an onset on the low band: a sharp rise above its own
+  // recent average. Uses the UNSMOOTHED level, since the attack smoothing
+  // above blunts exactly the edge this looks for. The 1.3x + floor margin
+  // keeps a steady bass drone or room rumble from counting, and the 240ms
+  // refractory window (max ~250bpm) stops one kick registering twice.
+  // Sent as a running COUNT rather than a flag, so a beat survives a
+  // dropped message; the server timestamps each new count (set_audio_bands).
+  const beat = _lowNorm > _lowAvg * 1.3 + 0.06 && _lowNorm > 0.25 && now - _lastBeatAt > 240;
+  _lowAvg = _lowAvg * 0.93 + _lowNorm * 0.07;
+  if (beat){ _beatCount++; _lastBeatAt = now; }
+  $("audio-meter-beat").style.width = (Math.exp(-(now - _lastBeatAt) / 150) * 100).toFixed(0) + "%";
   // ~30Hz. It was ~12Hz, plenty for effector routes on already-smoothed
   // bands, but visualisers react to these directly and 80ms steps added
   // that much again to mic-to-projector latency (and read as stepping).
   if (now - _lastAudioSend > 33){
     _lastAudioSend = now;
-    send({type: "set_audio_bands", low: _audioBands.low, mid: _audioBands.mid, high: _audioBands.high});
+    send({type: "set_audio_bands", low: _audioBands.low, mid: _audioBands.mid, high: _audioBands.high,
+          beat: _beatCount});
   }
 }
 setInterval(tickAudioAnalysis, 33);   // ~30Hz local analysis, independent of the server's own broadcast rate
@@ -5938,6 +6882,7 @@ async function refreshWebcamDevices(requestAccess){
     try {
       const stream = await navigator.mediaDevices.getUserMedia({video:true, audio:false});
       stream.getTracks().forEach(t => t.stop());
+      retryFailedWebcams();     // a shape that was refused can open now
     } catch (e) {
       $("webcam-hint").textContent = `camera access failed: ${e.message || e}`;
       return;
@@ -5979,6 +6924,19 @@ async function refreshWebcamDevices(requestAccess){
     : `no cameras found — click "refresh" and allow camera access`;
 }
 $("webcam-refresh").onclick = () => refreshWebcamDevices(true);
+// Do what "Request access" does as soon as a canvas with a webcam shape
+// shows up, so opening such a canvas just works. Without it nothing asked
+// for the camera in the editor while live preview was off — only the output
+// window did, where the prompt sits unseen on the projector. Once per page
+// load: a refusal is the user's answer, and re-asking on every canvas
+// switch would earn Chrome's automatic block.
+let _webcamAccessAsked = false;
+function maybeRequestWebcamAccess(canvas){
+  if (_webcamAccessAsked || !canvas || !navigator.mediaDevices) return;
+  if (!(canvas.polygons || []).some(p => p.source_type === "webcam")) return;
+  _webcamAccessAsked = true;
+  refreshWebcamDevices(true);
+}
 // (webcam device enumeration now happens in setInputSection)
 
 // Text input (3) — no per-instance config needed up front (unlike media's
@@ -6058,6 +7016,17 @@ function syncVisualInspector(poly, isVisual){
     spec.params.forEach(prm => {
       const row = document.createElement("div");
       row.className = "field";
+      if (prm.choices){
+        // A named choice (e.g. a palette) — stored as its index, a plain
+        // float like every other param, but picked from a dropdown.
+        row.innerHTML = `<label>${prm.label}</label><select data-key="${prm.key}">` +
+          prm.choices.map((c, i) => `<option value="${i}">${c}</option>`).join("") + `</select>`;
+        const sel = row.querySelector("select");
+        sel.onchange = () => selectedPolyId && send({type: "poly_set", id: selectedPolyId,
+                                                     key: "visual_param." + prm.key, value: +sel.value});
+        box.appendChild(row);
+        return;
+      }
       row.innerHTML = `<label>${prm.label}</label>
         <input type="range" min="${prm.min}" max="${prm.max}" step="${prm.step}" data-key="${prm.key}">
         <span class="val"></span>`;
@@ -6074,6 +7043,11 @@ function syncVisualInspector(poly, isVisual){
     });
   }
   const stored = (poly.visual_params || {})[preset] || {};
+  box.querySelectorAll("select[data-key]").forEach(sel => {
+    if (document.activeElement === sel) return;
+    const prm = spec.params.find(q => q.key === sel.dataset.key);
+    sel.value = String(Math.round(stored[prm.key] ?? prm.default));
+  });
   box.querySelectorAll("input[type=range]").forEach(input => {
     if (document.activeElement === input) return;
     const prm = spec.params.find(q => q.key === input.dataset.key);

@@ -10,7 +10,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python run.py --web            # then http://localhost:8080
 .venv/bin/python run.py --web --open default  # same, plus the editor in its own Chrome profile
+.venv/bin/python launcher.py             # desktop launcher window (Tk); --install adds a menu entry
 ```
+
+`launcher.py` runs the server detached from itself (its own session, log in
+`~/.local/state/lightsaber/`, a pid file so a later launcher can stop it).
+It finds a running lightsaber through `/api/status`'s `"app": "lightsaber"`,
+not just by finding the port open. To test it, copy it into a
+`harness.build_sandbox()` root with `.venv` symlinked in: its `ROOT` is its own
+folder, so a copy run from the real repo would start a server on your real
+`projects/`.
 
 Useful `run.py` flags: `--web-port`, `--fps` (startup compositor rate; a project's
 own saved fps overrides it), `--media-root NAME=PATH` (repeatable; only files under

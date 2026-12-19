@@ -6,6 +6,121 @@ shape and APIs between minor versions until a 1.0 release.
 
 ## [Unreleased]
 
+### Changed
+- **Audio has its own pane** (the mic icon): the input device, Start and the
+  band and beat meters moved out of Effectors, since the beat now drives the
+  visualisers as well as the effector routes.
+- **Projection mapping split into a Warp pane and a Mask pane.** The old
+  "Mask / clipping" pane mixed two jobs behind a Distort/Mask toggle. Warp
+  (corner pins, Reset distortion, a Checkerboard button) and Mask are separate
+  panes now, and the open pane decides which handles the canvas shows — no
+  toggle. Mask has a full-width **Polygon** button on its own line (the one
+  mapping uses most; double-click an edge to add points), then one-click
+  **None / Circle / Ellipse / N-gon**. Circle is always truly round, so the
+  "keep it true" checkbox only shows for the N-gon and the older presets.
+- **N-gon mask** with a sides slider (3–12): a regular polygon, flat edge at
+  the bottom, sized like the circle. It replaces hexagon, triangle and square,
+  which still render on saved canvases and show their "more" dropdown only on
+  a shape that still uses one.
+- **Grid warp** (Warp pane > points: Corners / 3×3 / 4×4 / 5×5): extra
+  control points that bend the content over a curved or uneven surface, on top
+  of the corner pins. Drag the amber points on the canvas; the content bends
+  smoothly between them (a Catmull-Rom surface), so a pulled point reads as a
+  curve, not a fold. Stored as offsets in the shape's own space
+  (`warp_grid`), so the corner pins and effectors carry the grid with them;
+  changing the grid size keeps the bend; "Flatten grid" resets it. Video,
+  images, webcam, text, polygon masks and the checkerboard all follow it;
+  visualisers draw the bent grid as one GL mesh, so no seams. Grid-warped
+  shapes use a 12×12 warp mesh (4× the draw calls of an unwarped one).
+
+### Added
+- **Desktop launcher** (`launcher.py`, Linux). `--install` adds lightsaber to
+  the applications menu with its own icon. The launcher window shows start-up
+  progress and the server log, then opens the editor through the same code as
+  `run.py --open`. Buttons: Open editor, Restart server (for Python changes;
+  the editor and outputs reconnect) and Stop (closes the lightsaber Chrome and
+  stops the server). The server runs in its own session and logs to
+  `~/.local/state/lightsaber/`, so closing the launcher can leave the show
+  running. Closing the window asks first, and a later launcher picks the show
+  up again. It attaches to a lightsaber already running on 8080-8089 and
+  moves to the next free port when another app has 8080. Ported from
+  chromagraph's launcher.
+- **`/api/status`**: a small JSON status (version, project, show state,
+  connected windows' fps and GPU) for the launcher. It is also how the
+  launcher tells lightsaber apart from another app on the same port.
+- **Time effects — trails, echo, stutter** (new Time pane, the echo icon after
+  FX). Per shape, and they run last — after the key, FX, kaleidoscope and
+  feather — so a keyed webcam leaves trails and echoes with its background
+  still transparent. **Trails** hold motion and fade it out over a set number
+  of seconds (frame-rate independent, and fading all the way to black rather
+  than leaving 8-bit ghosts). **Echoes** freeze up to 12 copies of the shape,
+  one every *gap* ms, each fainter than the last — a star jump leaves a fan of
+  held arm positions. **Stutter** holds each frame for a set time; **stagger**
+  makes each hold a different length. A **blend** chooses how the past meets
+  the present: lighten (default; works on unkeyed footage), add, behind or
+  over (for keyed or transparent sources). Stutter and echo run off the wall
+  clock, so every window on the machine steps together; each window keeps its
+  own history, which costs memory per output (12 full-screen echoes ≈ 100MB).
+  Outputs still go fully black on Stop.
+- **Keep** (Time pane, header button, **K** / **Shift+K**): freezes a shape's
+  last *poses* (up to 24, one per echo gap) into one still picture behind the
+  live one. Press it just after the move. The picture holds for a set time
+  (or until cleared), then fades out. Pressing again stacks another, up to 4.
+  K keeps every shape with poses set and works even while a slider has
+  focus. Shift+K, or Shift+clicking the header button, clears every keep.
+  The shape keeps recording poses even with no echoes showing. Every window
+  merges the same poses because snapshots happen at the same clock instants
+  everywhere. Keeps aren't saved, and Stop clears them.
+- **Density dots visualiser**, ported from chromagraph's density map (dots
+  mode, plus its per-layer trails): a flowing grid of soft dots sized and
+  coloured by a density field through chromagraph's ramps (magma, viridis,
+  inferno, plasma — a dropdown), with comet-tail trails. Bass thickens the
+  field; on a beat the dots pulse and burst outwards.
+- **Beat detection** — onsets on the mic's bass band, detected in the editor
+  and timestamped by the server (`audio_bands.beat_age`) so every window
+  pulses from the same instant. A "beat" meter sits beside the level meters.
+  Available to every visualiser as `uBeat`; Density dots is the first to use it.
+- **Trails for visualisers**: any preset with a `trails` param gets
+  chromagraph-style persistence, done on the GPU so trails decay fully to
+  black (an 8-bit canvas fade leaves permanent ghosts). Trails are the one
+  stateful part of a visualiser, so on several projectors they can differ
+  slightly at the seams; the dots themselves still line up.
+- Visualiser params can now be **named choices** (shown as a dropdown).
+- **Checkerboard mapping aid** — a toolbar button above the canvas (after the
+  outline button) that draws every content shape as a checkerboard warped
+  through its own corner-pin, in the editor AND on the projector outputs, so
+  shapes and their distortion can be lined up on the real surface. Cells are
+  square when a shape is undistorted; each shape has its own colour, a centre
+  cross, a top-left orientation marker and its name; masks are respected and
+  cutouts behave as normal. Engine-runtime like the test pattern (never
+  saved), shown even while stopped, and videos aren't decoded while it's on.
+
+### Fixed
+- A long audio or camera device name no longer pushes the buttons beside its
+  dropdown off the panel; the closed dropdown truncates instead.
+- **Webcam shapes show when a canvas loads**, without pressing "Request
+  access" first. The editor now asks for the camera as soon as a canvas with a
+  webcam shape appears (once per page load). Output windows no longer raise the
+  prompt themselves: it sat unseen on the projector, and Chrome queues every
+  later camera request from that window behind it, so the window stayed blank
+  even after access was granted in the editor. They wait for the permission
+  instead and open the camera the moment it's granted. A camera that fails to
+  open (busy, unplugged) or drops out mid-show is retried every 3s rather than
+  left blank until a reload; a refused permission waits for a change rather
+  than re-prompting.
+- Double-clicking a polygon outline's edge to add a point could deselect the
+  shape instead: a fresh outline lies exactly on the shape's border, and the
+  first click of the double-click could land just outside it. Same for a
+  cutout's own edges.
+- **A busy port no longer opens the wrong app.** With promptwaver on 8080,
+  `run.py --web --open default` opened Chrome at localhost:8080 — promptwaver's
+  page, in the lightsaber profile — and only then crashed on the port. The
+  port is now checked first, and a busy one stops with the flag to use
+  instead (`--web-port 8081`).
+- The "lightsaber Chrome is already open" check now confirms the process in
+  Chrome's profile lock really is that Chrome, so a pid reused after a reboot
+  can't fool it.
+
 ## [0.39.0]
 
 ### Removed — vector scenes and the Claude scene director

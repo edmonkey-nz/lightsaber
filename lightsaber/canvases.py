@@ -42,6 +42,81 @@ DEFAULT_CLIP_POINTS = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]
 MAX_CLIP_POINTS = 64
 
 
+# Grid warp (projection mapping): extra control points that bend the content
+# over a curved or uneven surface, on top of the corner-pin homography. Stored
+# as OFFSETS in the shape's own unit square — cols x rows of [du, dv],
+# row-major from the top-left — the same space as clip_points, so moving the
+# corner pins (or an effector moving the shape) carries the grid with it.
+# The four corner nodes stay at zero: the corner pins are those. None = off.
+WARP_GRID_SIZES = (3, 4, 5)
+
+
+def sanitize_warp_grid(value):
+    if not isinstance(value, dict):
+        return None
+    try:
+        cols, rows = int(value.get("cols")), int(value.get("rows"))
+    except (TypeError, ValueError):
+        return None
+    if cols not in WARP_GRID_SIZES or rows not in WARP_GRID_SIZES:
+        return None
+    raw = value.get("offsets")
+    if not isinstance(raw, (list, tuple)) or len(raw) != cols * rows:
+        return None
+    offsets = []
+    for k, o in enumerate(raw):
+        try:
+            du, dv = float(o[0]), float(o[1])
+        except (TypeError, ValueError, IndexError):
+            du, dv = 0.0, 0.0
+        if du != du or dv != dv:                     # NaN
+            du, dv = 0.0, 0.0
+        i, j = k % cols, k // cols
+        if (i in (0, cols - 1)) and (j in (0, rows - 1)):
+            du, dv = 0.0, 0.0                        # corners are the corner pins
+        offsets.append([max(-1.0, min(1.0, du)), max(-1.0, min(1.0, dv))])
+    return {"cols": cols, "rows": rows, "offsets": offsets}
+
+
+# Time effects (PolygonSpec.time_*): (lo, hi, default) per numeric key. One
+# table so a saved canvas and a live poly_set can never clamp differently.
+# Echo count is capped because every echo is a retained copy of the shape's
+# pixels in EACH window — 12 echoes of a full-frame 1080p shape is ~100MB of
+# canvas per output, and RAM per window is already the scarce resource.
+TIME_LIMITS = {
+    "time_stutter": (0.0, 2000.0, 0.0),
+    "time_stutter_jitter": (0.0, 1.0, 0.0),
+    "time_echoes": (0, 12, 0),
+    "time_echo_gap": (20.0, 2000.0, 150.0),
+    "time_echo_decay": (0.0, 1.0, 0.65),
+    "time_trail": (0.0, 10.0, 0.0),
+    # 24 poses of a full-frame shape is ~200MB of history per window; each
+    # merged keep is one more frame, so the stack is capped at 4.
+    "time_keep_poses": (0, 24, 0),
+    "time_keep_hold": (0.5, 30.0, 4.0),
+    "time_keep_fade": (0.0, 10.0, 1.0),
+    "time_keep_stack": (1, 4, 3),
+}
+TIME_KEEP_FOREVER = 30.0   # a hold at the top of its range means "until cleared"
+TIME_BLENDS = ("behind", "over", "lighten", "add")
+
+
+def sanitize_time(key: str, value):
+    """Clamp one time_* value. Garbage falls back to the default rather than
+    raising, so a bad wire value can't take the shape down with it."""
+    if key == "time_blend":
+        return value if value in TIME_BLENDS else "lighten"
+    lo, hi, default = TIME_LIMITS[key]
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return default
+    if v != v:                                       # NaN
+        return default
+    v = max(lo, min(hi, v))
+    return int(round(v)) if isinstance(default, int) else v
+
+
 def sanitize_clip_points(value) -> list:
     """Coerce a wire payload into a valid clip_points list, or [] (= no
     custom mask). Fewer than 3 points can't bound an area, so that degrades
@@ -115,6 +190,7 @@ class PolygonSpec:
     # Audio-responsive visualiser (source_type "visual") — see visuals.py.
     # visual_params is sparse and keyed BY PRESET ({"clouds": {"hue": 0.3}}),
     # so flipping a shape between presets and back keeps each one's tweaks.
+    warp_grid: dict | None = None      # see sanitize_warp_grid; None = corner pins only
     visual_preset: str = visuals.DEFAULT_PRESET
     visual_params: dict = field(default_factory=dict)
     opacity: float = 1.0
@@ -159,6 +235,8 @@ class PolygonSpec:
     # Custom masks are unaffected: their points are already placed
     # individually and have no proportions to preserve.
     clip_uniform: bool = False
+    # Sides of the "ngon" mask preset (3-12). Unused by every other mask.
+    clip_sides: int = 6
     # Feather (0-20 px, in PROJECT-CANVAS pixels, so a value means the same
     # thing whatever size the editor preview or the output window happens to
     # be). Softens the edge this shape presents: its mask/clip edge on a
@@ -216,6 +294,44 @@ class PolygonSpec:
     fx_duotone: float = 0.0        # 0-1 mix; maps luminance onto the two colours below
     fx_duotone_dark: str = "#0a1a2f"
     fx_duotone_light: str = "#ffd166"
+    # TIME — stutter, echo and trails. Unlike everything above, these are
+    # STATEFUL: each renderer keeps a short history of the shape's finished
+    # pixels and composites the past back in. They run LAST, after the key,
+    # FX, kaleidoscope and feather, so what is held/echoed is exactly what the
+    # shape showed — a keyed dancer echoes as a keyed dancer, with the
+    # transparency intact. All off by default; ranges live in TIME_LIMITS so
+    # from_dict and the composite's set_polygon clamp identically.
+    #
+    # Stutter: the picture only refreshes every `time_stutter` ms and holds in
+    # between; jitter varies each hold by up to +/- that fraction.
+    time_stutter: float = 0.0
+    time_stutter_jitter: float = 0.0
+    # Echo: `time_echoes` held copies, one snapshot every `time_echo_gap` ms,
+    # the k-th at opacity decay^k — a stroboscopic multiple exposure, each
+    # past pose frozen where it was.
+    time_echoes: int = 0
+    time_echo_gap: float = 150.0
+    time_echo_decay: float = 0.65
+    # Trails: continuous persistence, SECONDS to fade to ~5% (0 = off).
+    # Frame-rate independent, so the editor and an output agree.
+    time_trail: float = 0.0
+    # How the past combines with the present, shared by echo and trails.
+    # "lighten" (per-channel max) is the default because it works on opaque
+    # footage too: "behind" only shows anything where the live frame is
+    # transparent (a key, text, a moving shape).
+    time_blend: str = "lighten"
+    # Keep: a performer's "that one!" button. The shape remembers its last
+    # `time_keep_poses` echo snapshots (spaced by time_echo_gap) whether or
+    # not any echoes are showing live; a keep merges them into ONE frozen
+    # picture behind the live content, held `time_keep_hold` s (>= 30 means
+    # until cleared) then faded over `time_keep_fade` s. Up to
+    # `time_keep_stack` keeps stay up at once, the oldest dropping out. The
+    # keeps themselves are engine-runtime (composite.py's time_keep), never
+    # saved — only these settings are.
+    time_keep_poses: int = 0
+    time_keep_hold: float = 4.0
+    time_keep_fade: float = 1.0
+    time_keep_stack: int = 3
     # Paint order (3): 1-10, 10 = furthest back, 1 = furthest front. Lets a
     # "knockout" cutout shape (see source_type above) sit in front of the
     # shapes it should blank out.
@@ -302,6 +418,7 @@ class PolygonSpec:
             text_content=d.get("text_content", ""),
             text_color=d.get("text_color", "#ffffff"),
             text_size=float(d.get("text_size", 0.2)),
+            warp_grid=sanitize_warp_grid(d.get("warp_grid")),
             visual_preset=visuals.preset_key(d.get("visual_preset")),
             visual_params=visuals.sanitize_params(d.get("visual_params")),
             opacity=float(d.get("opacity", 1.0)),
@@ -310,6 +427,7 @@ class PolygonSpec:
             clip_points=sanitize_clip_points(d.get("clip_points")),
             clip_scale=float(d.get("clip_scale", 1.0)),
             clip_uniform=bool(d.get("clip_uniform", False)),
+            clip_sides=max(3, min(12, int(d.get("clip_sides", 6) or 6))),
             feather=max(0.0, min(20.0, float(d.get("feather", 0.0)))),
             key_mode=(d.get("key_mode") if d.get("key_mode") in ("off", "colour", "luma") else "off"),
             key_color=d.get("key_color", "#00b140"),
@@ -324,6 +442,8 @@ class PolygonSpec:
             fx_duotone=max(0.0, min(1.0, float(d.get("fx_duotone", 0.0)))),
             fx_duotone_dark=d.get("fx_duotone_dark", "#0a1a2f"),
             fx_duotone_light=d.get("fx_duotone_light", "#ffd166"),
+            **{k: sanitize_time(k, d.get(k, TIME_LIMITS[k][2])) for k in TIME_LIMITS},
+            time_blend=sanitize_time("time_blend", d.get("time_blend", "lighten")),
             locked=bool(d.get("locked", False)),
             z_index=max(1, min(10, int(d.get("z_index", 5)))),
             knockout_punch=bool(d.get("knockout_punch", False)),

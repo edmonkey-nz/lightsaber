@@ -16,8 +16,11 @@ video, images, webcams or text.
 from __future__ import annotations
 
 import argparse
+import errno
 import os
 import shutil
+import socket
+import sys
 
 from lightsaber import settings
 from lightsaber.engine import Engine
@@ -97,8 +100,30 @@ def _resolve_startup_project(projects) -> str:
     return name
 
 
+def _port_free(host: str, port: int) -> bool:
+    """Can the web server bind here? Checked BEFORE anything else starts.
+    Found the hard way: with promptwaver already on 8080, `--open` launched
+    Chrome at localhost:8080 — promptwaver's page — and only then did the
+    server crash on the busy port, leaving a lightsaber-profile Chrome
+    showing the wrong app. SO_REUSEADDR matches aiohttp's own bind, so a port
+    merely in TIME_WAIT after a restart still counts as free."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind((host, port))
+            return True
+        except OSError as e:
+            return e.errno != errno.EADDRINUSE
+
+
 def main():
     args = parse_args()
+    if args.web and not _port_free(args.host, args.web_port):
+        print(f"[lightsaber] port {args.web_port} is already in use — another app (promptwaver?) "
+              f"or another lightsaber. Pick a free one, e.g.\n"
+              f"    python run.py --web --web-port {args.web_port + 1}"
+              + (f" --open {args.open}" if args.open else ""), file=sys.stderr)
+        sys.exit(1)
     _register_media_roots(args.media_root)
     engine = Engine(
         projects_dir=os.path.join(HERE, "projects"),

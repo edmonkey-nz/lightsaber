@@ -7,7 +7,7 @@ wired to a key the server drops, which renders as "the slider does nothing".
 
 from harness import FULL_QUAD
 
-EXPECTED_PANES = ["shapesettings", "playback", "mask", "colourize",
+EXPECTED_PANES = ["shapesettings", "playback", "warp", "mask", "colourize",
                   "transform", "key", "fx", "effectors"]
 # ("settings", the 3D Scene Settings pane, went with the vector scenes in 2026-11.)
 

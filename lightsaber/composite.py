@@ -23,7 +23,8 @@ import threading
 import time
 
 from .canvases import (CanvasManager, CanvasSpec, PolygonSpec, SOURCE_TYPES,
-                       DEFAULT_CLIP_POINTS, sanitize_clip_points)
+                       DEFAULT_CLIP_POINTS, sanitize_clip_points, sanitize_warp_grid,
+                       TIME_LIMITS, TIME_KEEP_FOREVER, sanitize_time)
 from .media_roots import resolve as media_link_path, link_exists
 from . import media_meta
 from . import visuals
@@ -80,6 +81,8 @@ class CompositeRenderer:
         # tick, so resuming continues rather than jumping) and the output
         # windows draw nothing — the show's "blackout".
         self.active = False
+        # Time-effect keeps: poly id -> press times (wall ms). Runtime only.
+        self._time_keeps: dict[str, list] = {}
         # "Freeze shape playback" (Canvas panel, next to resolution) — unlike
         # `active`, content stays visible (published normally), just with
         # the canvas clocks stopped (same t0-shift trick as the
@@ -101,6 +104,7 @@ class CompositeRenderer:
         # show should remember and silently re-enable on reopen. Keyed by
         # output index (0 = Output 1), same indexing as outputs.
         self._test_pattern: dict[int, bool] = {}
+        self.checker = False      # mapping checkerboard, see set_checker
         self.master_gain = 1.0
         self._gain_from = 1.0
         self._gain_to = 1.0
@@ -140,6 +144,8 @@ class CompositeRenderer:
         # via set_audio_bands; NOT a function of t, just "whatever was last
         # reported".
         self._audio_bands = {"low": 0.0, "mid": 0.0, "high": 0.0}
+        self._beat_count = None
+        self._beat_t = -1e9         # monotonic time of the last beat; see set_audio_bands
         # Visualiser motion (see visuals.py): per-shape running total of an
         # audio-modulated speed, integrated HERE once per tick so every output
         # window draws the same position. _visual_rate is the latest
@@ -165,7 +171,13 @@ class CompositeRenderer:
 
     # master gates (queued) ----------------------------------------------
     def set_active(self, value: bool):
-        self._enqueue(lambda: setattr(self, "active", bool(value)))
+        def apply():
+            self.active = bool(value)
+            # Stop is total blackout on the outputs, and a kept pose must not
+            # reappear on the next Start, so keeps go with it.
+            if not self.active:
+                self._time_keeps.clear()
+        self._enqueue(apply)
 
     def set_frozen(self, value: bool):
         self._enqueue(lambda: setattr(self, "frozen", bool(value)))
@@ -378,6 +390,63 @@ class CompositeRenderer:
     def set_test_pattern(self, index: int, value: bool):
         self._enqueue(lambda: self._test_pattern.__setitem__(int(index), bool(value)))
 
+    def time_keep(self, poly_ids=None):
+        """Freeze each shape's last time_keep_poses poses (see canvases.py).
+
+        Only the press TIME is kept here; every window merges its own
+        history. They all snapshot on the same wall-clock instants (each pose
+        belongs to the gap period it was taken in), so a window that hears
+        about the press late still merges exactly the poses taken before it.
+        Same machine, same clock: topology A. `poly_ids` None = every shape
+        with poses armed, which is what the K key and the header button send.
+        """
+        now_ms = time.time() * 1000.0
+
+        def apply():
+            for poly in self.canvases.current.polygons:
+                if poly_ids is not None and poly.id not in poly_ids:
+                    continue
+                if poly.time_keep_poses < 1 or poly.source_type == "knockout":
+                    continue
+                keeps = self._time_keeps.setdefault(poly.id, [])
+                keeps.append(now_ms)
+                del keeps[:-poly.time_keep_stack]
+        self._enqueue(apply)
+
+    def time_keep_clear(self, poly_ids=None):
+        def apply():
+            if poly_ids is None:
+                self._time_keeps.clear()
+            else:
+                for pid in poly_ids:
+                    self._time_keeps.pop(pid, None)
+        self._enqueue(apply)
+
+    def _live_time_keeps(self, poly: PolygonSpec) -> list:
+        """This shape's keeps still on screen. Expired ones are dropped here,
+        on the render thread, so the broadcast never carries dead stamps."""
+        keeps = self._time_keeps.get(poly.id)
+        if not keeps:
+            return []
+        if poly.time_keep_poses < 1:
+            self._time_keeps.pop(poly.id, None)     # disarmed: nothing to show
+            return []
+        if poly.time_keep_hold < TIME_KEEP_FOREVER:
+            life = (poly.time_keep_hold + poly.time_keep_fade) * 1000.0
+            now_ms = time.time() * 1000.0
+            keeps[:] = [t for t in keeps if now_ms - t < life]
+        del keeps[:-poly.time_keep_stack]           # the stack setting was lowered
+        if not keeps:
+            self._time_keeps.pop(poly.id, None)
+        return list(keeps)
+
+    def set_checker(self, value: bool):
+        """Checkerboard mapping aid: every content shape draws as a warped
+        checkerboard instead of its content, in the editor and on every
+        output. Engine-runtime like the test pattern — a "while I'm lining
+        this up" switch, never saved with the project."""
+        self._enqueue(lambda: setattr(self, "checker", bool(value)))
+
     def load_canvas(self, name: str):
         def apply():
             self.canvases.current = self.canvases.load_spec(name)
@@ -503,7 +572,7 @@ class CompositeRenderer:
                 poly.media_offset = max(0.0, float(value))
             elif key == "clip_shape":
                 poly.clip_shape = value if value in (
-                    "circle", "hexagon", "triangle", "square", "custom") else None
+                    "circle", "ngon", "hexagon", "triangle", "square", "custom") else None
                 # Seed a new custom mask with the quad's own outline so
                 # switching it on is a visual no-op the user then carves
                 # away from — an empty point list would otherwise read as
@@ -514,8 +583,12 @@ class CompositeRenderer:
                 poly.locked = bool(value)
             elif key == "clip_points":
                 poly.clip_points = sanitize_clip_points(value)
+            elif key == "warp_grid":
+                poly.warp_grid = sanitize_warp_grid(value)
             elif key == "clip_uniform":
                 poly.clip_uniform = bool(value)
+            elif key == "clip_sides":
+                poly.clip_sides = max(3, min(12, int(value)))
             elif key == "feather":
                 poly.feather = max(0.0, min(20.0, float(value)))
             elif key == "key_mode":
@@ -534,6 +607,8 @@ class CompositeRenderer:
                 setattr(poly, key, max(0.0, min(1.0, float(value))))
             elif key in ("fx_duotone_dark", "fx_duotone_light"):
                 setattr(poly, key, str(value or "#000000"))
+            elif key in TIME_LIMITS or key == "time_blend":
+                setattr(poly, key, sanitize_time(key, value))
             elif key == "clip_scale":
                 poly.clip_scale = max(0.1, min(3.0, float(value)))
             elif key == "z_index":
@@ -610,7 +685,7 @@ class CompositeRenderer:
         self._enqueue(lambda: setattr(
             self.canvases.current.effectors, "tempo_bpm", max(1.0, min(400.0, float(bpm)))))
 
-    def set_audio_bands(self, low: float, mid: float, high: float):
+    def set_audio_bands(self, low: float, mid: float, high: float, beat=None):
         # Not per-canvas (unlike sources/routes/tempo) — the mic feed is a
         # global live signal from whichever browser tab is capturing it, same
         # engine-wide scope as e.g. `active`/`frozen`, not creative config
@@ -627,6 +702,19 @@ class CompositeRenderer:
                 "low": low_c, "mid": mid_c, "high": high_c,
                 "master": (low_c + mid_c + high_c) / 3.0,
             }
+            # Beat: the browser sends a running count of detected onsets
+            # (index.html's tickAudioAnalysis); a new count is stamped with
+            # THIS clock, and windows read how long ago it was (state's
+            # audio_bands.beat_age), so every output pulses from the same
+            # instant whatever its own message timing.
+            if beat is not None:
+                try:
+                    count = int(beat)
+                except (TypeError, ValueError):
+                    count = None
+                if count is not None and count != self._beat_count:
+                    self._beat_count = count
+                    self._beat_t = time.monotonic()
         self._enqueue(apply)
 
     def effector_source_add(self):
@@ -801,9 +889,10 @@ class CompositeRenderer:
         shared by the running and stopped paths of _loop — factored out so
         adding a new per-polygon field is one edit, not one per path."""
         return {
-            "id": poly.id, "corners": poly.corners, "opacity": poly.opacity,
+            "id": poly.id, "label": poly.label, "corners": poly.corners, "opacity": poly.opacity,
             "clip_shape": poly.clip_shape, "clip_scale": poly.clip_scale,
-            "clip_uniform": poly.clip_uniform, "feather": poly.feather,
+            "clip_uniform": poly.clip_uniform, "clip_sides": poly.clip_sides,
+            "feather": poly.feather,
             "key_mode": poly.key_mode, "key_color": poly.key_color,
             "key_tolerance": poly.key_tolerance, "key_softness": poly.key_softness,
             "key_spill": poly.key_spill, "key_feather": poly.key_feather,
@@ -811,7 +900,14 @@ class CompositeRenderer:
             "fx_solarize": poly.fx_solarize, "fx_invert": poly.fx_invert,
             "fx_duotone": poly.fx_duotone, "fx_duotone_dark": poly.fx_duotone_dark,
             "fx_duotone_light": poly.fx_duotone_light,
-            "clip_points": poly.clip_points,
+            "time_stutter": poly.time_stutter, "time_stutter_jitter": poly.time_stutter_jitter,
+            "time_echoes": poly.time_echoes, "time_echo_gap": poly.time_echo_gap,
+            "time_echo_decay": poly.time_echo_decay, "time_trail": poly.time_trail,
+            "time_blend": poly.time_blend,
+            "time_keep_poses": poly.time_keep_poses, "time_keep_hold": poly.time_keep_hold,
+            "time_keep_fade": poly.time_keep_fade, "time_keep_stack": poly.time_keep_stack,
+            "time_keeps": self._live_time_keeps(poly),
+            "clip_points": poly.clip_points, "warp_grid": poly.warp_grid,
             "source_type": poly.source_type, "z_index": poly.z_index, "media": poly.media,
             "knockout_punch": poly.knockout_punch, "knockout_depth": poly.knockout_depth,
             "webcam_device": poly.webcam_device, "text_content": poly.text_content,
@@ -1190,6 +1286,7 @@ class CompositeRenderer:
             # Calibration-only, engine-runtime (see set_test_pattern above,
             # not persisted) — a plain bool per output index, defaulting
             # False for any index nothing's toggled yet.
+            "checker": self.checker,
             "test_pattern": [self._test_pattern.get(i, False) for i in range(
                 len(self.current_project.outputs) if self.current_project else 2)],
             "project_library": self.projects.names(),
@@ -1202,7 +1299,8 @@ class CompositeRenderer:
             "effector_values": {k: round(v, 3) for k, v in self._last_effector_values.items()},
             # The live mic levels, for visualisers to react to directly (the
             # editor analyses the mic and streams these up — set_audio_bands).
-            "audio_bands": {k: round(v, 3) for k, v in self._audio_bands.items()},
+            "audio_bands": {**{k: round(v, 3) for k, v in self._audio_bands.items()},
+                            "beat_age": round(min(30.0, time.monotonic() - self._beat_t), 3)},
         }
 
     def composite_preview(self) -> list[dict]:

@@ -10,6 +10,8 @@ from harness import FULL_QUAD, nearest_name
 HOLE = [[-0.4, 0.4], [0.4, 0.4], [0.4, -0.4], [-0.4, -0.4]]
 BOX = [[-0.5, 0.5], [0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]]
 WIDE = [[-0.6, 0.6], [0.6, 0.6], [0.6, -0.6], [-0.6, -0.6]]
+LEFT = [[-0.8, 0.3], [-0.4, 0.3], [-0.4, -0.3], [-0.8, -0.3]]
+RIGHT = [[0.4, 0.3], [0.8, 0.3], [0.8, -0.3], [0.4, -0.3]]
 
 
 async def run(s, rep):
@@ -18,6 +20,8 @@ async def run(s, rep):
     await _fx(s, rep)
     await _feather(s, rep)
     await _kaleidoscope(s, rep)
+    await _time(s, rep)
+    await _keep(s, rep)
     await _output_window(s, rep)
 
 
@@ -171,6 +175,181 @@ async def _kaleidoscope(s, rep):
               hint="a rotated wedge must be clipped to the shape's own quad, or it paints into "
                    "bbox corners the shape does not cover")
     await s.set(shot, "mirror_kaleido", 0)
+
+
+async def _move(s, pid, corners):
+    await s.page.evaluate("([id,c])=>send({type:'poly_corners',id,corners:c})", [pid, corners])
+    await s.page.wait_for_timeout(250)
+
+
+async def _align(period_ms, lo=150, hi=350):
+    """Wait until the wall clock is `lo`-`hi` ms into a stutter/echo period.
+    Both run off Date.now(), so a check that straddles a period boundary would
+    see the wrong snapshot; same machine, so Python's clock is the browser's."""
+    import asyncio
+    import time
+    while True:
+        ph = (time.time() * 1000) % period_ms
+        if lo <= ph <= hi:
+            return
+        await asyncio.sleep(((lo - ph) % period_ms + 5) / 1000)
+
+
+async def _time(s, rep):
+    """Time effects keep history in device pixels, so each check moves a red
+    box from LEFT to RIGHT and looks for the past at LEFT."""
+    await s.reset_canvas()
+    shot = await s.add_shape({"source_type": "media", "media": "red.png", "z_index": 5}, LEFT)
+    await s.start()
+
+    await s.set(shot, "time_blend", "behind")
+    await s.set(shot, "time_trail", 1.0)
+    await _move(s, shot, RIGHT)
+    left = (await s.rgb(-0.6))[0]
+    rep.check_true("render/time/trail-holds", 15 < left < 250, detail=f"red at old spot {left}",
+                   hint="a moved shape should leave a fading trail; see applyTimeFx's trail step")
+    rep.check("render/time/trail-live-on-top", nearest_name(await s.rgb(0.6)), "red")
+    await s.page.wait_for_timeout(2600)
+    rep.check("render/time/trail-fades-to-zero", await s.rgb(-0.6), [0, 0, 0], tolerance=0,
+              hint="an 8-bit multiplicative fade gets stuck at low alpha and leaves a ghost "
+                   "forever; timeFadeFilter's table must step every level down. Also check the "
+                   "editor kept repainting while idle.")
+    await s.set(shot, "time_trail", 0)
+
+    await _move(s, shot, LEFT)
+    await s.set(shot, "time_echo_gap", 2000)
+    await s.set(shot, "time_echo_decay", 0.5)
+    await s.set(shot, "time_blend", "lighten")
+    await s.set(shot, "time_echoes", 2)
+    # A full period first, so BOTH echo slots hold the LEFT pose: 0.5 over
+    # 0.25 is 1 - 0.5*0.75 = 0.625 alpha, i.e. red 159 on black.
+    await s.page.wait_for_timeout(2100)
+    await _align(2000)
+    await s.page.wait_for_timeout(100)        # first paint of the period snapshots LEFT
+    await _move(s, shot, RIGHT)
+    rep.check("render/time/echo-stack", (await s.rgb(-0.6))[0], 159, tolerance=8,
+              hint="echo k is at decay^k (0.5, 0.25), both on the old pose; one snapshot per "
+                   "gap, taken on the wall clock")
+    await _align(2000)
+    rep.check("render/time/echo-2-recedes", (await s.rgb(-0.6))[0], 64, tolerance=8,
+              hint="a new snapshot should push the old pose back one place, to decay^2")
+    await s.set(shot, "time_echoes", 0)
+
+    await _move(s, shot, LEFT)
+    await s.set(shot, "time_stutter", 2000)
+    await _align(2000)
+    await s.page.wait_for_timeout(100)
+    await _move(s, shot, RIGHT)
+    rep.check("render/time/stutter-holds",
+              [nearest_name(await s.rgb(-0.6)), nearest_name(await s.rgb(0.6))], ["red", "black"],
+              hint="within a hold the old frame (and position) should stay put")
+    await _align(2000)
+    rep.check("render/time/stutter-steps",
+              [nearest_name(await s.rgb(-0.6)), nearest_name(await s.rgb(0.6))], ["black", "red"],
+              hint="the next period should refresh the held frame")
+    await s.set(shot, "time_stutter", 0)
+
+    # Output window: same functions, hand-copied — and Stop must still go black.
+    await s.set(shot, "time_echoes", 3)
+    await s.set(shot, "time_trail", 0.5)
+    out = await s.open_output(1)
+    sample = """(nx) => {
+      const g = cv.getContext('2d'), w = cv.width, h = cv.height;
+      const sc = Math.min(w/1920, h/1080), halfW = 1920*sc/2;
+      const d = g.getImageData(Math.round(w/2 + nx*halfW), Math.round(h/2), 1, 1).data;
+      return [d[0], d[1], d[2]]; }"""
+    rep.check("render/time/output-draws", nearest_name(await out.evaluate(sample, 0.6)), "red",
+              hint="output.html's drawContentLayer must blit through applyTimeFx")
+    await s.page.evaluate("send({type:'set_active', value:false})")
+    await out.wait_for_timeout(800)
+    rep.check("render/time/output-stop-is-black", await out.evaluate(sample, 0.6), [0, 0, 0],
+              tolerance=0, hint="a held frame or trail must not outlive Stop on an output")
+    await out.close()
+    for k in ("time_echoes", "time_trail"):
+        await s.set(shot, k, 0, settle=0)
+
+
+async def _keeps(s, pid):
+    return await s.page.evaluate(
+        "(id)=>((_lastComposite.find(l=>l.id===id)||{}).time_keeps||[]).length", pid)
+
+
+async def _keep(s, rep):
+    """A keep freezes the last poses behind the live picture. The box sits at
+    LEFT long enough to fill the history, moves to RIGHT, then gets kept: the
+    pose at LEFT should come back as a still, and go when its envelope ends."""
+    await s.reset_canvas()
+    shot = await s.add_shape({"source_type": "media", "media": "red.png", "z_index": 5}, LEFT)
+    await s.start()
+    for k, v in (("time_echo_gap", 300), ("time_echo_decay", 1.0), ("time_blend", "lighten"),
+                 ("time_keep_hold", 1.0), ("time_keep_fade", 0.5), ("time_keep_poses", 4)):
+        await s.set(shot, k, v, settle=0)
+    await s.page.wait_for_timeout(1600)        # history fills with LEFT poses
+    await _move(s, shot, RIGHT)
+    rep.check("render/keep/nothing-before-press", nearest_name(await s.rgb(-0.6)), "black",
+              hint="poses with no echoes showing must record silently, not draw")
+    await s.page.evaluate("sendKeep()")
+    await s.page.wait_for_timeout(250)
+    rep.check("render/keep/freezes-old-pose",
+              [nearest_name(await s.rgb(-0.6)), nearest_name(await s.rgb(0.6))], ["red", "red"],
+              hint="the kept LEFT poses sit behind the live box at RIGHT; see timeMergeKeep "
+                   "and the ep tags on applyTimeFx's history")
+    await s.page.wait_for_timeout(1700)        # hold 1s + fade 0.5s
+    rep.check("render/keep/expires",
+              [nearest_name(await s.rgb(-0.6)), await _keeps(s, shot)], ["black", 0],
+              hint="composite.py's _live_time_keeps drops a keep after hold + fade")
+
+    await s.set(shot, "time_keep_stack", 2)
+    for _ in range(3):
+        await s.page.evaluate("sendKeep()")
+        await s.page.wait_for_timeout(120)
+    await s.page.wait_for_timeout(200)
+    rep.check("render/keep/stack-capped", await _keeps(s, shot), 2,
+              hint="a press past the stack drops the oldest keep")
+
+    await s.set(shot, "time_keep_hold", 30)    # until cleared
+    await s.page.keyboard.press("Shift+K")
+    await s.page.wait_for_timeout(250)
+    await _move(s, shot, LEFT)
+    await s.page.wait_for_timeout(1600)
+    await _move(s, shot, RIGHT)
+    # A focused slider must not swallow K (_isTypingTarget would have).
+    await s.page.evaluate("document.querySelector('#poly-time-keep-poses').focus()")
+    await s.page.keyboard.press("k")
+    await s.page.wait_for_timeout(1800)
+    rep.check("render/keep/k-key-and-forever", [await _keeps(s, shot),
+              nearest_name(await s.rgb(-0.6))], [1, "red"],
+              hint="K must keep every armed shape even with a slider focused, and a hold at 30 "
+                   "never expires")
+
+    await s.page.keyboard.press("Shift+K")
+    out = await s.open_output(1)
+    sample = """(nx) => {
+      const g = cv.getContext('2d'), w = cv.width, h = cv.height;
+      const sc = Math.min(w/1920, h/1080), halfW = 1920*sc/2;
+      const d = g.getImageData(Math.round(w/2 + nx*halfW), Math.round(h/2), 1, 1).data;
+      return [d[0], d[1], d[2]]; }"""
+    # The output's own history has to have seen the LEFT pose: it only
+    # starts remembering once it is open.
+    await _move(s, shot, LEFT)
+    await out.wait_for_timeout(1600)
+    await _move(s, shot, RIGHT)
+    await s.page.evaluate("sendKeep()")
+    await out.wait_for_timeout(500)
+    rep.check("render/keep/output-shows-keep", nearest_name(await out.evaluate(sample, -0.6)),
+              "red", hint="output.html must merge the keep from its own history")
+    await s.page.keyboard.press("Shift+K")
+    await out.wait_for_timeout(500)
+    rep.check("render/keep/clear", [await _keeps(s, shot),
+              nearest_name(await out.evaluate(sample, -0.6))], [0, "black"])
+    await s.page.evaluate("sendKeep()")
+    await s.page.wait_for_timeout(300)
+    await s.page.evaluate("send({type:'set_active', value:false})")
+    await s.page.wait_for_timeout(500)
+    rep.check("render/keep/stop-clears", await _keeps(s, shot), 0,
+              hint="a kept pose must not come back on the next Start")
+    await out.close()
+    await s.set(shot, "time_keep_poses", 0, settle=0)
 
 
 async def _output_window(s, rep):

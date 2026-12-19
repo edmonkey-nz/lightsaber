@@ -72,13 +72,15 @@ def _profile_running(profile: str) -> bool:
     host, _, pid = target.rpartition("-")
     if host and host != socket.gethostname():
         return False
+    # The pid alone isn't proof: after a reboot a stale lock can name a pid
+    # that now belongs to something else entirely. Only a Chrome actually
+    # running with THIS profile counts.
     try:
-        os.kill(int(pid), 0)
-        return True
-    except (ValueError, ProcessLookupError):
+        with open(f"/proc/{int(pid)}/cmdline", "rb") as f:
+            cmd = f.read().decode(errors="replace")
+    except (ValueError, OSError):
         return False
-    except PermissionError:
-        return True
+    return "chrome" in cmd.lower() and f"--user-data-dir={profile}" in cmd
 
 
 def _wait_for_port(port: int, timeout: float = 30.0) -> bool:
